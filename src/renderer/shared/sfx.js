@@ -21,6 +21,7 @@
 //   collect-starbit  pet/behaviors/starbits.js collect(): one of the 3 clips at random
 //   launch           pet/events/intro.js showTitle(): the title card at app launch
 //   exit             pet/behaviors/goodbye.js: quitting (exclusive, so his bye line is quiet)
+//   damage           pet/events/alienAttack.js gotHit(): an alien's bullet hits him (he bursts)
 //   alarm            renderer/timer/timer.js: the study timer reached 00:00. LOOPS (sfx.loop) until
 //                    you press Stop / rewind or close the timer window
 //
@@ -35,6 +36,7 @@ const SOUNDS = {
   throw: ['throw-1', 'throw-2', 'throw-3', 'throw-4'],
   sling: ['sling'],
   alarm: ['alarm'],
+  damage: ['damage'],
 };
 
 // Per-sound loudness (1 = as recorded), applied on top of the Settings volume. Tweak here to
@@ -49,6 +51,7 @@ const GAIN = {
   startup: 0.1,
   exit: 0.03,
   alarm: 0.25, // the study timer's alarm (loops while it rings): ~2x the starbit pickup's loudness
+  damage: 0.5, // hit by an alien's bullet (events/alienAttack.js)
 };
 // Sounds that always share another sound's loudness: change chat above and prompt follows.
 GAIN.prompt = GAIN.chat; // his questions sound as loud as his lines
@@ -76,7 +79,7 @@ function clip(file) {
 export const SOUND_CATEGORIES = [
   { id: 'Voice', label: 'Voice', sounds: ['chat', 'prompt'], sample: 'chat' },
   { id: 'Starbits', label: 'Starbits', sounds: ['collect-starbit'], sample: 'collect-starbit' },
-  { id: 'Action', label: 'Tossing', sounds: ['throw', 'sling', 'explode'], sample: 'throw' },
+  { id: 'Action', label: 'Tossing', sounds: ['throw', 'sling', 'explode', 'damage'], sample: 'throw' },
   { id: 'Timer', label: 'Timer', sounds: ['alarm'], sample: 'alarm' }, // the study timer's alarm
 ].map((c) => ({ ...c, volumeKey: `sfx${c.id}Volume`, onKey: `sfx${c.id}On` }));
 const categoryOf = new Map(SOUND_CATEGORIES.flatMap((c) => c.sounds.map((s) => [s, c])));

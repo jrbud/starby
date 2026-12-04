@@ -13,7 +13,7 @@ import { createEventLog } from './core/eventLog.js';
 import { createEventRunner } from './events/index.js';
 import { clampToScreen } from './behaviors/motion.js';
 import { createFrames, DEFAULT_SET } from './frames.js';
-import { createAccessoryArt, drawWorn, anchorAt, OVERHANG, ACCESSORIES } from './accessories.js';
+import { createAccessoryArt, drawWorn, anchorAt, OVERHANG, ACCESSORIES, accessoryFiles } from './accessories.js';
 import { createFloaters } from './floaters.js';
 import { fillName } from './userName.js';
 
@@ -91,12 +91,12 @@ function prepareCloseup(faces, zoom) {
   closeup = close;
   close.frames.loadFaces(pet.look.colorSet, faces);
   for (const value of pet.look.accessories) {
-    if (ACCESSORIES[value]?.kind === 'worn') close.art.load(ACCESSORIES[value].file);
+    if (ACCESSORIES[value]?.kind === 'worn') accessoryFiles(ACCESSORIES[value]).forEach((f) => close.art.load(f));
   }
 }
 const releaseCloseup = () => { closeup = null; };
 // Accessory art for drawWorn: the close-up copy when it's loaded, else the normal one.
-const closeArt = { get: (file) => closeup?.art.get(file) || accessoryArt.get(file) };
+const closeArt = { get: (file) => closeup?.art.get(file) || accessoryArt.get(file), load: (file) => accessoryArt.load(file) };
 
 /**
  * Shared pet state. Behaviors read and write this; pet.js renders it every frame.
@@ -308,6 +308,7 @@ function anchorOnScreen(name) {
 // Balloon, UFO and star tail (./floaters.js): behind him, following with a lag.
 const floaters = createFloaters({
   stage, petEl, art: accessoryArt, size: () => SIZE, anchor: anchorOnScreen, center,
+  area: workArea, speaking: () => bubble.isShowing(), // buddies: Paul stays on screen; all keep clear of text
 });
 
 // ---- Size setting (Settings → "Starby size") ----
@@ -412,11 +413,18 @@ function render(now, dt) {
     // Zoomed in: the sharp close-up copy of this exact file, once it's loaded (see prepareCloseup).
     const close = zoom > 1.01 && closeup ? closeup.frames.byFile(look.colorSet, picked.file) : null;
     // Frames come out of frames.js already lined up, with his feet on the bottom edge.
+    // Worn accessories are placed in art units; 'back' ones (wings) go under his frame.
+    const u = RES / ART;
+    const wornArt = closeup ? closeArt : accessoryArt;
+    if (look.accessories.length) {
+      g.setTransform(u, 0, 0, u, ox, oy);
+      drawWorn(g, wornArt, look.accessories, picked.file, now / 1000, 'back');
+      g.setTransform(1, 0, 0, 1, 0, 0);
+    }
     g.drawImage(close || picked.img, ox, oy, RES, RES);
     if (look.accessories.length) {
-      const u = RES / ART; // worn accessories are placed in art units
       g.setTransform(u, 0, 0, u, ox, oy);
-      drawWorn(g, closeup ? closeArt : accessoryArt, look.accessories, picked.file, now / 1000);
+      drawWorn(g, wornArt, look.accessories, picked.file, now / 1000);
     }
   } else {
     // No PNG loaded (art missing or failed to load): fall back to the old drawn star so he's
