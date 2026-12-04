@@ -81,8 +81,8 @@ const LINES = {
   declined: lineBag(['oh... okay. it was a good one though...', "aw. fine. i'll keep it to myself...", '*sniff* nobody wants my secrets...']),
   ignored: lineBag(['...nevermind then', 'maybe some other time!']),
   lean: lineBag(['psst... come closer...', "okay... don't laugh...", "promise you won't tell?", 'closer... closer...']),
-  after: lineBag(['...that stays between us!', 'okay, forget i said that', 'hehe... *hides*', "don't tell anyone, okay?"]),
-  gotcha: lineBag(['hehehe, gotcha!', 'pfft, you leaned in!', "that was the secret! hehe"]),
+  after: lineBag(['...that stays between us!', 'okay, forget i said that', 'hehe...', "don't tell anyone, okay?"]),
+  gotcha: lineBag(['hehehe, gotcha!', 'pranked!', "you fell for it!"]),
 };
 
 const easeInOut = (u) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, u)));
@@ -96,6 +96,9 @@ let answer = null; // 'yes' | 'no', set by the menu, acted on next tick
 let askLeft = 0;
 let kind = 'tell'; // 'tell' | 'spit'
 let forced = null; // DevTools: skip the question with this kind
+// tellChatSecret: a secret the chat tree wrote ({ lead, text, then }): no question, no spit, its own
+// lead-in and text, no bashful face / after-line, and `then()` once he's back to normal size.
+let scripted = null;
 let spot = null; // { x, y } where he stands (top-left of his box)
 let zoomTo = 1;
 let secretText = '';
@@ -121,9 +124,21 @@ function plan(ctx) {
   zoomTo = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, (ZOOM_SHARE * (a.bottom - a.top)) / S));
 }
 
+/**
+ * The chat's secret (dialogue/tree.js `secret` answers, e.g. "are you a real star?"): the same run,
+ * glance and lean-in, saying `lead` as he leans in, then `text` up close; back to normal size, then
+ * `then()` (the dialogue opens its next node). Returns false if it can't start right now.
+ */
+export function tellChatSecret(ctx, { lead, text, then }) {
+  scripted = { lead, text, then };
+  if (ctx.startEvent('secret', 'chat')) return true;
+  scripted = null;
+  return false;
+}
+
 function startRun(ctx) {
   const { pet } = ctx;
-  kind = forced || (Math.random() < SPIT_CHANCE ? 'spit' : 'tell');
+  kind = scripted ? 'tell' : forced || (Math.random() < SPIT_CHANCE ? 'spit' : 'tell');
   forced = null;
   if (pet.mood !== 'happy') requestMood(ctx, 'happy', 'secret time'); // (playful's face would beat talking)
   plan(ctx);
@@ -165,7 +180,7 @@ export default {
     pet.mode = 'secret'; // behaviors stand down
     pet.gameFocus = true; // clicks get no usual replies (speech.js) and don't count as pokes (mood.js)
     pet.faceOverride = null;
-    if (reason === 'devtools-skip') {
+    if (reason === 'devtools-skip' || scripted) { // (the chat already asked)
       startRun(ctx);
       return;
     }
@@ -247,7 +262,7 @@ export default {
       pet.faceOverride = Math.floor(t / GLANCE_EVERY) % 2 === 0 ? 'left' : 'right';
       if (t < GLANCE_FOR) return;
       pet.faceOverride = null; // talking face for the lead-in
-      ctx.say(LINES.lean(), LEAN_FOR * 1000);
+      ctx.say(scripted?.lead || LINES.lean(), LEAN_FOR * 1000);
       setPhase('lean');
       return;
     }
@@ -263,7 +278,7 @@ export default {
         ctx.log('secret', { kind: 'spit' });
         setPhase('spit');
       } else {
-        secretText = SECRETS();
+        secretText = scripted ? scripted.text : SECRETS();
         tellFor = readMs(secretText) / 1000;
         pet.faceOverride = null; // talking
         ctx.say(secretText, tellFor * 1000);
@@ -276,7 +291,7 @@ export default {
     if (phase === 'tell' || phase === 'spit') {
       pet.rotation = LEAN_TILT;
       if (phase === 'tell') {
-        if (t >= tellFor - BASHFUL_FOR) pet.faceOverride = 'glistening'; // bashful at the end
+        if (!scripted && t >= tellFor - BASHFUL_FOR) pet.faceOverride = 'glistening'; // bashful at the end
         if (t < tellFor) return;
       } else if (t < SPIT_FOR) {
         return;
@@ -295,6 +310,13 @@ export default {
       pet.zoom = 1;
       pet.rotation = 0;
       pet.squash = 0.8;
+      if (scripted) { // the chat's secret: hand back to the dialogue (after the event has ended)
+        const { then } = scripted;
+        scripted = null;
+        finish('told');
+        then?.();
+        return;
+      }
       if (kind === 'spit') ctx.say(LINES.gotcha(), 2400);
       else if (Math.random() < AFTER_LINE_CHANCE) ctx.say(LINES.after(), 2400);
       finish(kind === 'spit' ? 'spat' : 'told');
@@ -306,6 +328,7 @@ export default {
     endSecret = null;
     answer = null;
     forced = null;
+    scripted = null; // (interrupted: the chat doesn't come back)
     closeMenu(ctx);
     pet.zoom = 1; // (interrupted mid-zoom: snap back)
     pet.rotation = 0;
