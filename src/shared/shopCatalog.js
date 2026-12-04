@@ -25,7 +25,10 @@
 //   60–70   hats and shoes: propeller hat, sneakers, boots, top hat (~12–14 min)
 //   80–90   floating extras: balloon, star tail, neon trail, motion blur (~16–18 min)
 //   100–120 the showpieces: halo, UFO, rainbow trail, the flag ribbons (~20–24 min)
-// Everything (colors 60 + accessories 1600) costs 1660 starbits, about 5.5 hours of play.
+// Second batch: 45–60 small things (swirl pop, rose, boba, beret, glasses, paper hat, heels),
+// 70–80 (antennae, flower crown, dance shoes, zap gun), 100 angel wings. Buddies 100–120 like
+// the UFO (pet comet 100, starling 110, paul 120).
+// Everything (colors 60 + accessories 2695) costs 2755 starbits, about 9 hours of play.
 // For demos use the shop's demo shortcut (P4-3).
 
 const SHOP_ITEMS = [
@@ -39,7 +42,7 @@ const SHOP_ITEMS = [
   // were removed; stateSchema.js migrate() drops them from old saves and puts anyone wearing
   // one back in Sunny.)
 
-  // Accessories (place: head | feet | neck | leftHand | rightHand | companion | trail;
+  // Accessories (place: head | face | back | feet | neck | leftHand | rightHand | companion | trail;
   // left/right = HIS left/right: he faces you, so his left hand is on the screen's right)
   // category: which shop dropdown lists it (head | hand | shoes | buddies | trails; the list and
   // its order live in src/renderer/shop/shop.js). Only for the shop's grouping: `place` is where
@@ -58,6 +61,25 @@ const SHOP_ITEMS = [
   { id: 'accessory-sneakers', slot: 'accessory', name: 'Shoes', price: 60, value: 'sneakers', place: 'feet', category: 'shoes' },
   { id: 'accessory-boots', slot: 'accessory', name: 'Boots', price: 60, value: 'boots', place: 'feet', category: 'shoes' },
   { id: 'accessory-ufo', slot: 'accessory', name: 'UFO', price: 120, value: 'ufo', place: 'companion', category: 'buddies' },
+  // More buddies (how each moves: renderer/pet/floaters.js). One buddy at a time, like the rest.
+  { id: 'accessory-starling', slot: 'accessory', name: 'Starling', price: 110, value: 'starling', place: 'companion', category: 'buddies' },
+  { id: 'accessory-comet', slot: 'accessory', name: 'Pet Comet', price: 100, value: 'comet', place: 'companion', category: 'buddies' },
+  { id: 'accessory-paul', slot: 'accessory', name: 'Paul', price: 120, value: 'paul', place: 'companion', category: 'buddies' },
+  // Second batch (art: assets/accessories/, placement: accessories.js). The glasses count as a
+  // head item (one per category), so they swap with hats. The wings sit in "Hand" with the other
+  // extras (tie, star tail), since there's no back category.
+  { id: 'accessory-antenna', slot: 'accessory', name: 'Antennae', price: 70, value: 'antenna', place: 'head', category: 'head' },
+  { id: 'accessory-beret', slot: 'accessory', name: 'Beret', price: 60, value: 'beret', place: 'head', category: 'head' },
+  { id: 'accessory-glasses', slot: 'accessory', name: 'Glasses', price: 60, value: 'glasses', place: 'face', category: 'head' },
+  { id: 'accessory-paperhat', slot: 'accessory', name: 'Paper Hat', price: 50, value: 'paperhat', place: 'head', category: 'head' },
+  { id: 'accessory-flowercrown', slot: 'accessory', name: 'Flower Crown', price: 70, value: 'flowercrown', place: 'head', category: 'head' },
+  { id: 'accessory-swirlpop', slot: 'accessory', name: 'Swirl Pop', price: 45, value: 'swirlpop', place: 'leftHand', category: 'hand' },
+  { id: 'accessory-zapgun', slot: 'accessory', name: 'Zap Gun', price: 80, value: 'zapgun', place: 'rightHand', category: 'hand' },
+  { id: 'accessory-rose', slot: 'accessory', name: 'Rose', price: 50, value: 'rose', place: 'rightHand', category: 'hand' },
+  { id: 'accessory-boba', slot: 'accessory', name: 'Boba', price: 50, value: 'boba', place: 'leftHand', category: 'hand' },
+  { id: 'accessory-wings', slot: 'accessory', name: 'Angel Wings', price: 100, value: 'wings', place: 'back', category: 'hand' },
+  { id: 'accessory-heels', slot: 'accessory', name: 'Heels', price: 60, value: 'heels', place: 'feet', category: 'shoes' },
+  { id: 'accessory-danceshoes', slot: 'accessory', name: 'Dance Shoes', price: 70, value: 'danceshoes', place: 'feet', category: 'shoes' },
   // Trails: no art files. They're copies of Starby's own frames, tinted by code (renderer/pet/
   // behaviors/trail.js), so no entry in accessories.js and no row icon in the shop (no stand-in drawn).
   { id: 'accessory-rainbowtrail', slot: 'accessory', name: 'Rainbow Blur', price: 100, value: 'rainbowtrail', place: 'trail', category: 'trails' },
