@@ -64,6 +64,76 @@ const LINES = {
   takenOff: (item) => pick([`bye bye, ${item.name}!`, `${item.name} off!`, 'ahh, much lighter']),
 };
 
+// Item-specific lines (by accessory `value`): `tryOn` when you pick it and he tries it on (owned
+// or affordable; when you're short he says how many starbits are missing instead), `bought` when
+// you buy it. Items without an entry use the general LINES above. Lowercase, no emojis, ≤120 chars.
+const ITEM_LINES = {
+  antenna: {
+    tryOn: ['beep boop. i can hear space now', 'the aliens will think i\'m one of them', 'take me to your leader... oh wait, that\'s me'],
+    bought: ['beep boop! thank you!', 'my antennae! i can hear the stars humming'],
+  },
+  beret: {
+    tryOn: ['oui oui, very artsy', 'i feel like painting a sunset', 'do i look like a painter?'],
+    bought: ['merci!! i love it', 'i\'m a real artist now!'],
+  },
+  glasses: {
+    tryOn: ['whoa... i can see everything', 'these are huge. i love them', 'do i look smart? i feel smart'],
+    bought: ['now i can read the tiny stars!', 'my eyes fit perfectly! thank you!'],
+  },
+  paperhat: {
+    tryOn: ['a paper hat! is it a party?', 'i\'m the captain of this desktop', 'fold me a boat next?'],
+    bought: ['party hat forever!', 'yay! i promise to keep it dry'],
+  },
+  flowercrown: {
+    tryOn: ['i\'m flower royalty!', 'it smells like spring', 'do the flowers suit me?'],
+    bought: ['i feel so pretty!', 'thank you! i\'ll water it every day'],
+  },
+  swirlpop: {
+    tryOn: ['ooh, a rainbow swirl!', 'can i lick it just once?', 'it\'s almost as big as my eye!'],
+    bought: ['mine! all mine! thank you!', 'it tastes like every color'],
+  },
+  zapgun: {
+    tryOn: ['pew pew! take that, aliens!', 'it\'s only a toy... probably', 'i\'ll protect the desktop!'],
+    bought: ['the aliens better watch out now!', 'pew pew pew! thank you!'],
+  },
+  rose: {
+    tryOn: ['a rose for you... just kidding, it\'s mine', 'how romantic', 'i feel so fancy holding this'],
+    bought: ['my very own rose!', 'thank you! i\'ll take good care of it'],
+  },
+  boba: {
+    tryOn: ['boba! my favorite!', 'can we get extra pearls?', 'slurrrp... i mean, just looking'],
+    bought: ['boba time! thank you!', 'the pearls are the best part'],
+  },
+  wings: {
+    tryOn: ['look! i\'m an angel!', 'flap flap flap', 'do you think i can fly higher now?'],
+    bought: ['my wings! i feel so light!', 'thank you! i\'ll be your little angel'],
+  },
+  heels: {
+    tryOn: ['click clack click clack', 'i\'m so tall now!', 'how does anyone walk in these?'],
+    bought: ['i\'m gonna strut all over your screen', 'fancy feet! thank you!'],
+  },
+  starling: {
+    tryOn: ['aww, a baby star! hi little one', 'shh... it\'s busy with its pacifier', 'can we keep it? pleeease?'],
+    bought: ['welcome to the family, little one!', 'i\'ll take such good care of you!'],
+  },
+  comet: {
+    tryOn: ['a pet comet! it\'s so floaty', 'careful, it spins when it\'s happy', 'who\'s a good comet? you are!'],
+    bought: ['my very own comet! thank you!', 'it\'s spinning! that means it likes me'],
+  },
+  paul: {
+    tryOn: ['oh, that\'s paul. he\'s really fast', 'paul! slow down, buddy!', 'blink and you\'ll miss him'],
+    bought: ['paul\'s coming with us! try to keep up', 'welcome aboard, paul! zoom zoom'],
+  },
+  danceshoes: {
+    tryOn: ['these make me wanna dance!', 'tap tap tap!', 'put on a song, let\'s go!'],
+    bought: ['dance party! thank you!', 'my feet won\'t stop moving now'],
+  },
+};
+const itemLine = (item, kind) => {
+  const lines = item.slot === 'accessory' ? ITEM_LINES[item.value]?.[kind] : null;
+  return lines ? pick(lines) : null;
+};
+
 const say = (text) => api.shopSay?.(text);
 
 // ---- Item state ----
@@ -305,10 +375,14 @@ function select(item) {
   selectedId = item.id;
   render();
   updateTryOn();
-  // Clicking through new items you don't own: Starby comments.
+  // Clicking through new items you don't own: Starby comments. Items with their own lines
+  // (ITEM_LINES) also get one when you try on one you own but aren't wearing.
+  const need = missing(item);
   if (!isOwned(item)) {
-    const need = missing(item);
-    say(need > 0 ? LINES.browseShort(item, need) : LINES.browse(item));
+    say(need > 0 ? LINES.browseShort(item, need) : itemLine(item, 'tryOn') || LINES.browse(item));
+  } else if (!isEquipped(item)) {
+    const line = itemLine(item, 'tryOn');
+    if (line) say(line);
   }
 }
 
@@ -342,7 +416,7 @@ async function onAction() {
   // Whatever you just bought (color or accessory, while trying it on) stays on: equip it too.
   await api.equip(item.id);
   updateTryOn(); // now really worn: drop the try-on
-  say(LINES.bought(item));
+  say(itemLine(item, 'bought') || LINES.bought(item));
   // UI refresh happens via onStateChanged.
 }
 

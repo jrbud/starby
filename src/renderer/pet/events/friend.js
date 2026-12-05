@@ -41,7 +41,7 @@ import { rand } from '../behaviors/motion.js';
 import { lineBag } from '../behaviors/chatter.js';
 import { TICK_SECONDS } from '../core/clock.js';
 import { createFrames, FACES } from '../frames.js';
-import { ACCESSORIES, OVERHANG, createAccessoryArt, drawWorn, anchorAt } from '../accessories.js';
+import { ACCESSORIES, OVERHANG, createAccessoryArt, drawWorn, anchorAt, accessoryFiles } from '../accessories.js';
 import { createTalkbox, loadTalkbox } from '../talkbox.js';
 import { showMenu, closeMenu } from '../dialogue/dialogue.js';
 
@@ -175,7 +175,7 @@ function buildFriend(ctx) {
     art = createAccessoryArt(Math.round(150 * PX));
   }
   frames.loadEssentials(friend.set).then(() => frames.loadAll(friend.set));
-  art.load(ACCESSORIES[friend.accessory].file);
+  for (const file of accessoryFiles(ACCESSORIES[friend.accessory])) art.load(file);
   const pad = { top: (OVERHANG.top * S) / 2048, side: (OVERHANG.side * S) / 2048, bottom: (OVERHANG.bottom * S) / 2048 };
   el = document.createElement('div');
   el.className = 'friend hit'; // clickable (click: they talk; right-click: ask them to leave)
@@ -254,8 +254,11 @@ function drawFriend(ctx, now) {
   const res = Math.round(S * PX);
   const ox = pad.side * PX;
   const oy = pad.top * PX;
-  g.drawImage(picked.img, ox, oy, res, res);
   const u = res / 2048; // accessories are placed in art units
+  g.setTransform(u, 0, 0, u, ox, oy);
+  drawWorn(g, art, [friend.accessory], picked.file, now / 1000, 'back'); // wings go behind them
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(picked.img, ox, oy, res, res);
   g.setTransform(u, 0, 0, u, ox, oy);
   drawWorn(g, art, [friend.accessory], picked.file, now / 1000);
 }

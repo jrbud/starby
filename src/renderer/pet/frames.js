@@ -48,14 +48,15 @@ export const FACES = {
   left: { files: ['left'] }, // normal and walking left
   right: { files: ['right'] }, // normal and walking right
 
-  // ---- Faces waiting for art (see "FALLBACK FACES" below) ----
-  // Until these PNGs exist in a color folder, the face shows its `fallback` face instead, so
-  // everything already works. Drop the files in and they show up on the next launch; no code.
-  // More than 2 frames? Just list them all (e.g. 'cheer-1' ... 'cheer-4'). Tune `every` to taste.
-  sad: { files: ['sad-1', 'sad-2'], every: 0.6, fallback: 'grumpy' }, // sad mood: teary / moping
+  // ---- Faces with a fallback (see "FALLBACK FACES" below) ----
+  // Sunny has these frames. A color folder without them shows the `fallback` face instead.
+  // Measured: same canvas, feet, legs and head tip as idle-1, so no ALIGN entries. Their hand
+  // anchors (pom-poms, popcorn, controller) are in accessories.js POSES.
+  sad: { files: ['sad-1', 'sad-2'], every: 0.6, fallback: 'grumpy' }, // sad mood: crying
   cheering: { files: ['cheer-1', 'cheer-2'], every: 0.25, fallback: 'playful' }, // cheerleader (pom-poms)
   gaming: { files: ['gamer-1', 'gamer-2'], every: 0.3, fallback: 'calm' }, // focus mode, game controller in hand
-  watching: { files: ['watching-1', 'watching-2'], every: 0.7, fallback: 'calm' }, // focus mode, eating popcorn
+  // focus mode, eating popcorn: watches (1), hand to mouth (3), chews (2). A file listed twice is held twice as long.
+  watching: { files: ['watching-1', 'watching-1', 'watching-3', 'watching-2', 'watching-2'], every: 0.5, fallback: 'calm' },
 };
 
 // FALLBACK FACES: a face with `fallback` only uses ITS OWN color set's frames. If the equipped
