@@ -73,7 +73,7 @@ import alienAttack from './alienAttack.js'; // rare (~every 4 h): dodge the alie
 import asteroids from './asteroids.js'; // rare sky event: your mouse is his shield against asteroids
 import { gamesMenu } from './games.js';
 import { happenings } from './happenings.js';
-import { dialogue } from '../dialogue/dialogue.js';
+import { dialogue, isDialogueOpen } from '../dialogue/dialogue.js';
 
 // invite = Starby asking you to play one of the games (the games timer in games.js starts it).
 // star-shower, shooting-star = sky events, started by the sky timer (happenings.js).
@@ -107,6 +107,10 @@ const WITH_HOOKS = [...EVENTS, ...HELPERS];
 
 // Reasons that mean "Starby decided to do this himself" — held while he's drowsy (see start()).
 const DROWSY_HOLD_REASONS = new Set(['random', 'due', 'timer', 'happening', 'music']);
+// Reasons held while his menu is up (the right-click dialogue or an event's question): he's frozen
+// there, and an event taking him over would move him out from under the answer boxes. Their timers
+// try again later. Things YOU start, a call / fullscreen app (hush, focus) and the shop still go.
+const MENU_HOLD_REASONS = new Set([...DROWSY_HOLD_REASONS, 'song']);
 export const isDrowsy = (pet) => pet.mood === 'yawning' || pet.mood === 'sleepy';
 
 export function createEventRunner(ctx) {
@@ -131,6 +135,7 @@ export function createEventRunner(ctx) {
     // own goes (invites, the games timer, copycat, sky events, random dances). Things YOU start
     // (dialogue, menus, DevTools) and a new song ('song' wakes him to dance) still work.
     if (DROWSY_HOLD_REASONS.has(reason) && isDrowsy(ctx.pet)) return false;
+    if (MENU_HOLD_REASONS.has(reason) && isDialogueOpen()) return false; // (see MENU_HOLD_REASONS)
     if (active) {
       if ((active.event.priority || 0) >= (event.priority || 0)) return false;
       finish('interrupted');

@@ -9,6 +9,7 @@
 import { lineBag } from './chatter.js';
 import { burstStarbits } from './starbits.js';
 import { celebrateBurst } from './fx.js';
+import { isDialogueOpen } from '../dialogue/dialogue.js';
 
 // ---- Tuning ----
 const GIFT_KEY = 'starby.lastGiftDay';
@@ -17,6 +18,7 @@ const GIFT_AFTER_INTRO = 4; // seconds after the intro ends (his hello goes firs
 const CATCH_COOLDOWN = 12; // seconds between "nice catch!" lines
 const CATCH_REWARD_CHANCE = 0.3;
 const MILESTONE_EVERY = 100;
+const MENU_RETRY = 1; // seconds: his menu is up → try the gift / celebration again this soon
 
 const GIFT_LINES = lineBag(["you came back! here's a gift", 'a new day! starbits for you', "hi again! i saved these for you"]);
 const CATCH_LINES = lineBag(['nice catch!!', 'whoa, good reflexes!', 'caught me! no fair', 'woo! what a catch']);
@@ -34,6 +36,13 @@ const today = () => {
 };
 function readGiftDay() { try { return localStorage.getItem(GIFT_KEY); } catch { return null; } }
 function saveGiftDay() { try { localStorage.setItem(GIFT_KEY, today()); } catch { /* fine */ } }
+
+// His menu is up (he's held still, answering): wait until it's closed, so the gift line doesn't
+// replace his question and the burst doesn't go off around the answer boxes.
+function whenMenuClosed(ctx, fn, label) {
+  if (!isDialogueOpen()) { fn(); return; }
+  ctx.after(MENU_RETRY, () => whenMenuClosed(ctx, fn, label), label);
+}
 
 function giveGift(ctx) {
   const n = burstStarbits(ctx, GIFT_STARBITS);
@@ -57,7 +66,7 @@ export default {
       // Daily gift: once the launch intro is over (and he's said hello).
       if (giftPending && e.type === 'event-end' && e.data.name === 'intro') {
         giftPending = false;
-        ctx.after(GIFT_AFTER_INTRO, () => giveGift(ctx), 'daily gift');
+        ctx.after(GIFT_AFTER_INTRO, () => whenMenuClosed(ctx, () => giveGift(ctx), 'daily gift'), 'daily gift');
       }
       // Nice catch.
       if (e.type === 'grab' && e.data.midAir && ctx.clock.seconds - catchAt >= CATCH_COOLDOWN) {
@@ -70,7 +79,7 @@ export default {
       if (e.type === 'starbits' && e.data.delta > 0) {
         const before = e.data.total - e.data.delta;
         const crossed = Math.floor(e.data.total / MILESTONE_EVERY) * MILESTONE_EVERY;
-        if (crossed > 0 && before < crossed) celebrate(ctx, crossed);
+        if (crossed > 0 && before < crossed) whenMenuClosed(ctx, () => celebrate(ctx, crossed), 'starbits milestone');
       }
     });
     if (typeof window !== 'undefined' && window.starby) {

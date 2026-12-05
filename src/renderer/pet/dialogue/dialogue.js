@@ -809,6 +809,10 @@ function replaceLine(ctx, text, pop) {
   if (pop && say.kind === 'shown') setKind(say, 'in', performance.now(), SAY_MS, { from: { ...say.slot } });
 }
 
+/** True while his menu is up (the player's right-click dialogue or an event's question). He's held
+ *  still then, so things he'd do on his own (an event starting, the daily gift) wait until it closes. */
+export const isDialogueOpen = () => Boolean(open);
+
 /** Close whatever is open (the player's dialogue or an event menu), e.g. when the app quits. */
 export function closeDialogue(ctx) {
   if (open) close(ctx);
