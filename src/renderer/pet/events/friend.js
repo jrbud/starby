@@ -36,13 +36,14 @@
 //
 // ART: the friend is drawn exactly like Starby (frames.js + accessories.js): one of the other colour
 // sets in assets/sprite/<set>/ and a worn accessory from assets/accessories/, both team art. Their
-// speech uses the team's talkbox art (../talkbox.js). Nothing is drawn by code.
+// speech uses the team's talkbox art (../actorBubble.js: same bubble, sizes and rules as Starby's,
+// tail always on them; near an edge they step in so it can be). Nothing is drawn by code.
 import { rand } from '../behaviors/motion.js';
 import { lineBag } from '../behaviors/chatter.js';
 import { TICK_SECONDS } from '../core/clock.js';
 import { createFrames, FACES } from '../frames.js';
 import { ACCESSORIES, OVERHANG, createAccessoryArt, drawWorn, anchorAt, accessoryFiles } from '../accessories.js';
-import { createTalkbox, loadTalkbox } from '../talkbox.js';
+import { createActorBubble, roomStep } from '../actorBubble.js';
 import { showMenu, closeMenu } from '../dialogue/dialogue.js';
 
 // ---- Who they are (random picks) ----
@@ -150,7 +151,7 @@ let windowHooked = false; // the window mousemove / mouseup listeners are added 
 let el = null;
 let canvas = null;
 let g = null;
-let bubble = null; // { tb (talkbox) | plain el, hideAt }
+let bubble = null; // { box (../actorBubble.js), hideAt (clock seconds) }
 let frames = null;
 let art = null;
 let nextVisitAt = null;
@@ -267,28 +268,12 @@ function setFace(name) {
   if (name !== face) { face = name; faceSince = performance.now(); }
 }
 
-// ---- The friend's speech (the team's talkbox art, above their head) ----
+// ---- The friend's speech (the team's talkbox art, above their head: ../actorBubble.js) ----
 // faceWhile: their face while it shows ('talking'; while holding hands an arms-down face instead,
 // since the talking frames wave a hand).
 function friendSay(ctx, text, ms = SAY_MS, faceWhile = 'talking') {
-  if (!bubble) {
-    loadTalkbox();
-    const tb = createTalkbox({ fontSize: 14, maxText: 200, padX: 9, padY: 6 });
-    Object.assign(tb.el.style, { position: 'absolute', left: '0', top: '0', pointerEvents: 'none', zIndex: '3' });
-    const plain = document.createElement('div'); // until the talkbox art has loaded
-    Object.assign(plain.style, {
-      position: 'absolute', left: '0', top: '0', maxWidth: '200px', padding: '6px 10px', background: '#fff', color: '#372118',
-      border: '2px solid #372118', borderRadius: '12px', font: "700 14px 'Sour Gummy', 'Segoe UI', sans-serif",
-      textTransform: 'lowercase', pointerEvents: 'none', zIndex: '3', display: 'none',
-    });
-    ctx.stage.appendChild(tb.el);
-    ctx.stage.appendChild(plain);
-    bubble = { tb, plain, hideAt: 0, art: false };
-  }
-  bubble.art = bubble.tb.setText(text);
-  bubble.tb.el.style.display = bubble.art ? '' : 'none';
-  bubble.plain.style.display = bubble.art ? 'none' : '';
-  if (!bubble.art) bubble.plain.textContent = text;
+  if (!bubble) bubble = { box: createActorBubble(ctx.stage), hideAt: 0 };
+  bubble.box.say(text);
   bubble.hideAt = ctx.clock.seconds + ms / 1000;
   setFace(faceWhile);
   placeBubble(ctx);
@@ -334,23 +319,33 @@ function together() {
   togetherLeft = TOGETHER_FOR;
 }
 
-function placeBubble(ctx) {
+// Their bubble sits over their head with the tail on them (under them when there's no room above).
+// Near a screen edge it can't slide sideways without the tail missing them, so THEY step in (like
+// Starby does, pet.js makeSpeechRoom): while wandering, they stop and step in; while holding hands,
+// Starby steps (they follow his hand). Not while carried, flying, hopping in/out or pinballing:
+// then the bubble just stays on screen (and hides once they're off it).
+function placeBubble(ctx, dt = 0) {
   if (!bubble) return;
   const S = ctx.pet.size;
   if (ctx.clock.seconds >= bubble.hideAt) {
-    bubble.tb.el.style.display = 'none';
-    bubble.plain.style.display = 'none';
+    bubble.box.hide();
     if (face === 'talking') setFace('happy');
     return;
   }
-  const a = areaOf(ctx);
-  const node = bubble.art ? bubble.tb.el : bubble.plain;
-  const w = bubble.art ? bubble.tb.w : node.offsetWidth || 120;
-  const h = bubble.art ? bubble.tb.h : node.offsetHeight || 30;
-  let left = fx + S / 2 - (bubble.art ? bubble.tb.tailFrac : 0.5) * w;
-  left = Math.max(a.left + 6, Math.min(a.right - 6 - w, left));
-  const top = Math.max(a.top + 4, fy + bob - h - 3);
-  node.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
+  const y = fy + bob;
+  // Hopping in / off: they can't step over, so the line waits until it can sit on them (and goes
+  // as they reach the edge on their way out), instead of pointing past them.
+  const passing = phase === 'arrive' || (phase === 'leave' && phaseLeft <= 0);
+  const shift = bubble.box.place({ x: fx + S / 2, top: y, bottom: y + S }, areaOf(ctx), 'above', { onlyIfFits: passing });
+  if (!shift || !dt) return;
+  const step = roomStep(shift, dt);
+  const standing = phase === 'visit' || (phase === 'leave' && phaseLeft > 0); // (saying bye before hopping off)
+  if (standing && !held && !flying) {
+    fx += step;
+    if (phase === 'visit' && target) { target = null; bob = 0; pauseLeft = Math.max(pauseLeft, 0.6); } // (stop and step in)
+  } else if (holding && ownsStarby(ctx) && !ctx.pet.freeze) {
+    ctx.pet.x += step;
+  }
 }
 
 // ---- Moving around ----
@@ -436,7 +431,7 @@ function startLeaving(ctx, line = FRIEND_LINES.bye()) {
 function removeFriend() {
   el?.remove();
   el = null;
-  if (bubble) { bubble.tb.el.remove(); bubble.plain.remove(); bubble = null; }
+  if (bubble) { bubble.box.remove(); bubble = null; }
 }
 
 // ---- Starby while we own him (arrive → let go) ----
@@ -754,7 +749,7 @@ export default {
     updateStarby(ctx, dt);
     if (holdStep(ctx, dt)) { // arriving / holding hands / the spin: handled there
       drawFriend(ctx, performance.now());
-      placeBubble(ctx);
+      placeBubble(ctx, dt);
       return;
     }
     // Held (being carried) or flying after a throw: that's all they do this frame.
@@ -767,7 +762,7 @@ export default {
       }
       bob = 0;
       drawFriend(ctx, performance.now());
-      placeBubble(ctx);
+      placeBubble(ctx, dt);
       return;
     }
     // Tip back upright after a throw (to the nearest full turn, no snap).
@@ -821,7 +816,7 @@ export default {
       }
     }
     drawFriend(ctx, performance.now());
-    placeBubble(ctx);
+    placeBubble(ctx, dt);
   },
 
   stop(ctx) {

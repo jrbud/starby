@@ -751,7 +751,7 @@ function runAction(ctx, action) {
 }
 
 // ---- Drawing ----
-function draw(b, anchor, now) {
+function draw(b, anchor, now, area) {
   const st = stateOf(b, now);
   // Scaled around its transform-origin (answers: middle; his line: the tail, so it pops from there).
   // At its UI scale u its middle must land on anchor + (st.x, st.y): translate by that, minus the
@@ -761,8 +761,22 @@ function draw(b, anchor, now) {
   const bh = b.bh ?? b.h;
   const ox = (b === say ? say.tailFrac : 0.5) * bw;
   const oy = (b === say ? 1 : 0.5) * bh;
-  const tx = anchor.x + st.x - ox - u * (bw / 2 - ox);
-  const ty = anchor.y + st.y - oy - u * (bh / 2 - oy);
+  let tx = anchor.x + st.x - ox - u * (bw / 2 - ox);
+  let ty = anchor.y + st.y - oy - u * (bh / 2 - oy);
+  // Never past the screen's edge, not even for a frame: the burst overshoots its spot (easeOutBack)
+  // and his line pops a little bigger than it ends up, so a box resting near an edge would poke past
+  // it mid-animation. Its real on-screen box is translate + origin × (1 − scale): keep that inside.
+  if (area) {
+    const k = st.s * u;
+    const keep = (t, o, size, lo, hi) => {
+      const from = t + o * (1 - k);
+      const len = size * k;
+      if (len > hi - lo) return t; // (bigger than the screen: nothing to do)
+      return t + Math.max(0, lo - from) - Math.max(0, from + len - hi);
+    };
+    tx = keep(tx, ox, bw, area.left + 1, area.right - 1);
+    ty = keep(ty, oy, bh, area.top + 1, area.bottom - 1);
+  }
   b.el.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${(st.s * u).toFixed(3)})`;
   b.el.style.opacity = st.o.toFixed(3);
   // Clickable once it's (nearly) in place; never while flying back in.
@@ -893,17 +907,32 @@ export const dialogue = {
       }
       pet.x = spot.x;
       pet.y = spot.y;
+    } else if (open && ext && pet.freeze) {
+      // Already open, and his line just changed (an event's setMenuLine / a new line replacing his):
+      // a longer line can make the layout reach past an edge. The boxes are drawn where everything
+      // fits (fitCenter below), so slide him there too: he stays in the middle of his answers and
+      // the bubble's tail stays on him.
+      const c = centerOf(pet);
+      const fit = fitCenter(ctx, c);
+      if (Math.hypot(fit.x - c.x, fit.y - c.y) > 0.5) {
+        const k = Math.min(1, (dt || 0.016) * ROOM_SPEED);
+        pet.freeze.x += (fit.x - c.x) * k;
+        pet.freeze.y += (fit.y - c.y) * k;
+        pet.x = pet.freeze.x;
+        pet.y = pet.freeze.y;
+      }
     }
     playStage(ctx, now);
     playSpin(ctx, now, dt);
     const c = centerOf(pet);
     const anchor = ext ? fitCenter(ctx, c) : c;
+    const area = ctx.area();
     boxes = boxes.filter((b) => {
-      if (!draw(b, anchor, now)) return true;
+      if (!draw(b, anchor, now, area)) return true;
       b.el.remove();
       return false;
     });
-    if (say && draw(say, anchor, now)) {
+    if (say && draw(say, anchor, now, area)) {
       if (say.tb) say.tb.remove(); else say.el.remove();
       say = null;
     }

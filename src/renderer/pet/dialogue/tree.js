@@ -55,14 +55,9 @@ const focusing = (ctx) => ctx.activeEvent() === 'focus';
 // Lonely-sad (behaviors/mood.js: bored and sad instead of sleepy). Unlocks the "What's wrong?" talk.
 const lonely = (ctx) => ctx.pet.mood === 'sad' && ctx.pet.sadKind === 'lonely';
 
-const mmss = (s) => {
-  const whole = Math.ceil(s);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
-};
-
 // Games, split in two so no menu has more than 6 answers (each list + Back ≤ 6).
 // A game added to GAMES (events/games.js) also needs adding to one of these lists.
-const ACTION_GAMES = ['tag', 'pong', 'catch', 'hoop-shot', 'maze'];
+const ACTION_GAMES = ['tag', 'pong', 'catch', 'hoop-shot', 'volleyball'];
 const CHILL_GAMES = ['hide-seek', 'starby-says', 'constellation', 'memory', 'shuffle'];
 // Games switched off in Settings → Games are hidden (show), and so is a list with none left on.
 const gameOptions = (names) => names
@@ -71,11 +66,9 @@ const gameOptions = (names) => names
   .map((g) => ({ label: g.label, action: `game:${g.name}`, show: () => gameEnabled(g.name) }));
 const anyOn = (names) => () => names.some((name) => gameEnabled(name));
 
-// "i'm still tired (0:42)" while he needs a rest after a game, else `fresh`.
-const restOr = (fresh) => (ctx) => {
-  const rest = restLeft(ctx);
-  return rest > 0 ? `i'm still a little tired... (${mmss(rest)})` : pick(fresh);
-};
+// While he needs a rest after a game he just says he's tired (no countdown shown), else `fresh`.
+const TIRED = ["i'm still a little tired...", 'phew... still catching my breath', 'still a bit sleepy from that last game...'];
+const restOr = (fresh) => (ctx) => pick(restLeft(ctx) > 0 ? TIRED : fresh);
 
 // The end of a chat branch: answers that close the chat (no Back). `goodbye` (optional) = a line he
 // says as the boxes go back in, on the second answer ("Talk to you later!" -> "byeee!").

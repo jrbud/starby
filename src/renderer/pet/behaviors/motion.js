@@ -42,6 +42,17 @@ export function clampToScreen(ctx, x, y) {
   return { x: clamp(x, b.minX, b.maxX), y: clamp(y, b.minY, b.maxY) };
 }
 
+/**
+ * An x for him to head to that leaves room for his speech bubble while he's talking (pet.js
+ * makeSpeechRoom sets pet.speechRoom; null = not talking → x unchanged). For events that steer him
+ * toward a fixed spot every frame (focus's corner, a dance spot): without it they'd pull him back
+ * toward the edge while pet.js steps him away from it, and the bubble's tail would miss him.
+ */
+export function speechSafeX(ctx, x) {
+  const r = ctx.pet.speechRoom;
+  return r ? clamp(x, r.lo, r.hi) : x;
+}
+
 // ---- Jumps ----
 // A jump is a short arc layered on top of idle/walk: a quick crouch, a parabola up and
 // down, then a landing squish. It only changes pet.bob / pet.squash (visual offset);

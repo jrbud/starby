@@ -43,6 +43,7 @@ const PLAYER_LOSSES = {
   'starby-says': ['lost'],
   'hoop-shot': ['time'],
   maze: ['zapped-out', 'time'],
+  volleyball: ['missed', 'foul'], // (only you can miss: it never ends in a win, the starbits are the prize)
   shuffle: ['wrong', 'slow'],
   memory: ['lost-set-*'],
   constellation: ['wrong', 'timeout'],

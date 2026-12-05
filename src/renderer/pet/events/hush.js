@@ -30,10 +30,13 @@ function finish(result) {
   end?.(result);
 }
 
-// Nearest bottom corner of the usable screen (out of the way of a fullscreen game or video).
+// Nearest bottom corner of the usable screen (out of the way of a fullscreen game or video). While
+// something's fullscreen the taskbar is hidden, so that's the display's real bottom corner (the work
+// area would leave him floating where the taskbar would be; same as ./focus.js focusBounds).
 function cornerFor(ctx) {
   const { pet } = ctx;
-  const b = petBounds(ctx);
+  let b = petBounds(ctx);
+  if (fullscreen) b = { ...b, minX: 0, maxX: Math.max(0, window.innerWidth - pet.size), maxY: Math.max(b.minY, window.innerHeight - pet.size) };
   const left = pet.x + pet.size / 2 < (b.minX + b.maxX + pet.size) / 2;
   return { x: left ? b.minX + EDGE : b.maxX - EDGE, y: b.maxY };
 }

@@ -29,7 +29,7 @@
 // the intro. Already dancing → a fresh burst for the new song. After that burst the normal rhythm
 // above takes over (rest a minute, dance again when it's quiet).
 // In DevTools: starby.startEvent('dance') dances one burst even without music.
-import { rand, approach, clampToScreen, startJump, updateJump, cancelJump } from '../behaviors/motion.js';
+import { rand, approach, clampToScreen, speechSafeX, startJump, updateJump, cancelJump } from '../behaviors/motion.js';
 import { chat, lineBag } from '../behaviors/chatter.js';
 import { requestMood } from '../behaviors/mood.js';
 
@@ -220,7 +220,7 @@ export default {
       bob = -bounce * 0.08 * S;
     }
 
-    pet.x = approach(pet.x, clampToScreen(ctx, targetX, pet.y).x, dt, 12);
+    pet.x = approach(pet.x, speechSafeX(ctx, clampToScreen(ctx, targetX, pet.y).x), dt, 12); // (room for his bubble while he talks)
     pet.rotation = rotation; // set after drag.js (events update after behaviors)
     if (!jumping) {
       pet.bob = bob;
