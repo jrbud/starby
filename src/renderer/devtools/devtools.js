@@ -33,7 +33,7 @@ const event = (name) => ({ type: 'start-event', name });
 const GAMES = [
   ['tag', 'Tag'], ['pong', 'Pong'], ['hide-seek', 'Hide & seek'], ['catch', 'Catch'],
   ['constellation', 'Star quiz'], ['starby-says', 'Starby says'], ['hoop-shot', 'Hoop shot'],
-  ['memory', 'Memory'], ['shuffle', 'Asteroid shuffle'], ['maze', 'Maze'],
+  ['memory', 'Memory'], ['shuffle', 'Asteroid shuffle'], ['volleyball', 'Volleyball'], ['maze', 'Maze'],
 ];
 const MOODS = ['happy', 'playful', 'mad', 'sad', 'dizzy', 'yawning', 'sleepy'];
 

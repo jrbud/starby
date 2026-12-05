@@ -23,7 +23,8 @@ const canvas = document.getElementById('sprite');
 const stage = document.getElementById('stage');
 const bubbleEl = document.getElementById('bubble');
 // zoom: the bubble sits above (or below) how big he LOOKS while pet.zoom is up (events/secret.js).
-const bubble = createBubble(bubbleEl, { zoom: () => pet.zoom || 1 });
+// area: the usable screen (taskbar excluded), so the bubble never tucks under the taskbar.
+const bubble = createBubble(bubbleEl, { zoom: () => pet.zoom || 1, area: () => workArea() });
 
 // How big Starby is on screen, in css px. Everything else (hit box, ground, drag physics,
 // starbits, prompts, labels) is sized from pet.size. It's a user setting ("Starby size" in the
@@ -363,6 +364,35 @@ function applyFreeze(dt) {
   pet.warp = null;
 }
 
+// ROOM TO TALK: his speech bubble sits centered over him with its tail pointing at him (the tail is
+// part of the bubble art, in its middle). Near a screen edge the bubble would have to slide sideways
+// and the tail would point past him, so instead HE steps away from the edge while he talks (quickly,
+// like the dialogue's slide), and the bubble stays right on him. pet.speechRoom = { lo, hi }: the
+// range of pet.x that leaves room (null while he isn't talking); events that steer him toward a fixed
+// spot can keep their target inside it (motion.js speechSafeX).
+// Not while something else IS his position: being dragged / flying / slingshot, inside a black hole,
+// hidden, zoomed up close (secret.js places that bubble itself), frozen for a question (the dialogue
+// slides him itself), or games where his position is the game (pong: he's the ball; the maze's walls;
+// the hoop shot's flight; under an asteroid). There the bubble slides as before.
+const NO_ROOM_MODES = new Set(['drag', 'toss', 'sling', 'swallowed', 'pong', 'maze', 'hoop', 'shuffle', 'secret']);
+const ROOM_RATE = 14; // 1/s: how snappily he steps away from the edge...
+const ROOM_MIN_SPEED = 600; // ...but at least this fast (px/s), so walking toward the edge can't win
+function makeSpeechRoom(dt) {
+  pet.speechRoom = null;
+  const r = bubble.reach();
+  if (!r || pet.freeze || pet.hiding || (pet.zoom || 1) > 1.01 || NO_ROOM_MODES.has(pet.mode)) return;
+  const a = workArea();
+  const lo = a.left + bubble.EDGE - r.from; // pet.x at least this...
+  const hi = a.right - bubble.EDGE - r.to; // ...and at most this
+  if (lo > hi) return; // a bubble wider than the screen: nothing to gain
+  pet.speechRoom = { lo, hi };
+  if (pet.targetX != null && (pet.mode === 'walk' || pet.mode === 'idle')) pet.targetX = Math.max(lo, Math.min(hi, pet.targetX));
+  const d = Math.max(lo, Math.min(hi, pet.x)) - pet.x;
+  if (Math.abs(d) < 0.25) return;
+  const step = Math.max(Math.abs(d) * Math.min(1, dt * ROOM_RATE), ROOM_MIN_SPEED * dt);
+  pet.x += Math.sign(d) * Math.min(Math.abs(d), step);
+}
+
 let floatersHidden = false; // balloon / ufo / trail are put away while he's zoomed in
 
 function render(now, dt) {
@@ -502,6 +532,7 @@ async function boot() {
     const dt = Math.min(0.05, realDt);
     for (const b of BEHAVIORS) b.update?.(ctx, dt);
     eventRunner.update(dt);
+    makeSpeechRoom(dt); // talking near an edge: step away from it so the bubble points at him
     applyFreeze(dt); // last: while he's asking a question, nothing moves him
     // Taskbar moved (or the screen changed) while he was sitting still: step out from under it.
     if (pet.mode === 'idle') {

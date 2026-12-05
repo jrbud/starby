@@ -3,8 +3,8 @@
 //     want to play a game?" answers (../dialogue/). Left-click used to pop up game buttons; it's
 //     just a poke now.
 //   - the rest between games: after ANY game he needs GAME_REST seconds before he'll play again
-//     when asked ("give me a little, i'm tired", escalating if you keep asking); the dialogue
-//     shows the time left
+//     when asked ("give me a little, i'm tired", escalating if you keep asking). He only SAYS he's
+//     tired: no countdown or seconds are shown anywhere
 //   - mood answers: mad / dizzy → he says no
 //   - GAMES: the list of games (also used by ./invite.js when he asks you to play)
 //   - createReady(): the "3...", "2...", "1...", "GO!" countdown before a game
@@ -49,7 +49,9 @@ export const GAMES = [
   // weight: how likely the games timer picks it (default 1). Starby Says is his favorite.
   { name: 'starby-says', label: 'Starby Says', weight: 3, ask: ['wanna play starby says?', "starby says: play with me! hehe", 'hey! play starby says with me?'] },
   { name: 'hoop-shot', label: 'Hoop Shot', ask: ['wanna play hoop shot? shoot me into the hoop!', 'slingshot me into a hoop?', 'hey! hoop shot? i\'ll be the ball!'] },
-  { name: 'maze', label: 'Maze', ask: ['wanna try my maze?', "help me through a maze? don't touch the walls!", 'maze time? i dare you!'] },
+  { name: 'volleyball', label: 'Volleyball', ask: ['wanna play volleyball? on the taskbar!', 'beach ball? keep it up with me!', "hey! volleyball? bet you can't keep up!"] },
+  // (The maze, events/maze.js, was taken out for players: not in his menu, invites or the games timer.
+  // It's still registered, so the Developer window can start it.)
   { name: 'shuffle', label: 'Asteroid Shuffle', ask: ['wanna play asteroid shuffle?', "i'll hide behind an asteroid, find me?", 'hey! can you follow me? asteroid shuffle!'] },
   { name: 'memory', label: 'Memory', ask: ['wanna play a memory game?', 'memory game? watch my starbits!', "let's chill with a memory game?"] },
   { name: 'constellation', label: 'Star Quiz', ask: ['wanna do a star quiz?', "quiz time? i'll draw you a constellation!", 'hey! guess my constellation?'] },
@@ -84,6 +86,7 @@ const enabledGames = () => GAMES.filter((g) => gameEnabled(g.name));
 const LINES = {
   switchedOff: lineBag(["that one's switched off in my settings!", "can't, that game's turned off in settings"]),
   tired: lineBag(["give me a little, i'm tired", 'phew... let me catch my breath first', 'need a little break first!']),
+  stillTired: lineBag(['still tired... give me a bit', 'almost rested... not yet though', 'just a little longer!']),
   veryTired: lineBag(["i'm tired! ask me in a bit", '*pant pant* not yet!', 'still resting!']),
   mad: lineBag(['hmph. not playing with a poker.', "no games. i'm mad."]),
   notNow: lineBag(['too dizzy right now @_@', 'wait... the room is spinning']),
@@ -192,7 +195,7 @@ function sayTired(ctx) {
   const left = Math.ceil(restLeft(ctx));
   let line;
   if (asked === 0) line = LINES.tired();
-  else if (asked === 1) line = `still tired... give me ${left}s`;
+  else if (asked === 1) line = LINES.stillTired();
   else line = LINES.veryTired();
   ctx.say(line, 2500);
   ctx.log('game-tired', { left });
