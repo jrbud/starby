@@ -62,9 +62,10 @@ const STARBY_HIT = 0.3; // his hitbox radius
 const ROUNDS = [
   // (tuned in a simulation with a human-ish player: round 1 is a warm-up nobody should miss, round 2
   // catches the odd slow swing, round 3 is where it gets hard)
-  { for: 9, speed: [240, 300], gap: [1.2, 0.95], turn: [0.55, 0.5], cluster: 0 },
-  { for: 10, speed: [340, 450], gap: [0.8, 0.55], turn: [0.4, 0.34], cluster: 0.15 },
-  { for: 12, speed: [470, 620], gap: [0.52, 0.34], turn: [0.3, 0.24], cluster: 0.3 },
+  // The rounds add up to 49.5s of rocks; with the intro, breaks and ending the event lasts 60s.
+  { for: 14, speed: [240, 300], gap: [1.2, 0.95], turn: [0.55, 0.5], cluster: 0 },
+  { for: 15, speed: [340, 450], gap: [0.8, 0.55], turn: [0.4, 0.34], cluster: 0.15 },
+  { for: 20.5, speed: [470, 620], gap: [0.52, 0.34], turn: [0.3, 0.24], cluster: 0.3 },
 ];
 const FIRST_ARRIVAL = 1.2; // seconds into a round the first rock reaches the shield
 const BREAK = 2.2; // seconds of calm between rounds (after the last rock of a round is gone)
