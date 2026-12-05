@@ -42,7 +42,7 @@
 //   secret    secret                              auto: rolled every min, 10%, 15 min cooldown 6
 //   aliens    alien-attack                        its own timer, every 3.5–4.5 h (alienAttack.js) 14
 //             (never in the dialogue, game menus or invites: random only)
-//   copycat   copycat                             its own timer, every 3 min (copycat.js)    3
+//   copycat   copycat                             its own timer, 8–12 min, 50% (copycat.js)  3
 //   dance     dance                               music playing, 1 min cooldown (dance.js)  2
 //   system    intro (100), shop (20), focus (16), launch / the shop window / the dialogue's
 //             hush (15)                           "I gotta focus" / a call or fullscreen app
@@ -84,7 +84,8 @@ import { dialogue } from '../dialogue/dialogue.js';
 // dance = its own category: dances while a song plays in Spotify, 1 min apart (dance.js).
 // hush = quiet and still during video calls / fullscreen apps (hush.js); above the games.
 // constellation = a game: he draws a constellation out of starbits, you guess it (constellation.js).
-// copycat = its own category: every 3 min he copies your cursor's movement for 30s (copycat.js).
+// copycat = its own category: now and then (8–12 min, half the time) he copies your cursor from beside it, a moment late,
+//           taunting you; lead him in circles to make him dizzy, or dash in and grab him (copycat.js).
 // starby-says = a game: do what he says only if he says "starby says" first, 15s (starbySays.js).
 // hoop-shot = a game: right-drag slingshot him into a hoop, with gravity, 15s (hoopShot.js).
 // focus = "Sorry, I gotta focus": parked bottom-left, silent, until you click/grab him (focus.js).
