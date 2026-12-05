@@ -86,7 +86,7 @@ const enabledGames = () => GAMES.filter((g) => gameEnabled(g.name));
 const LINES = {
   switchedOff: lineBag(["that one's switched off in my settings!", "can't, that game's turned off in settings"]),
   tired: lineBag(["give me a little, i'm tired", 'phew... let me catch my breath first', 'need a little break first!']),
-  stillTired: lineBag(['still tired... give me a bit', 'almost rested... not yet though', 'just a little longer!']),
+  stillTired: lineBag(['still tired... give me a sec', 'still catching my breath...', 'almost rested! not yet though']),
   veryTired: lineBag(["i'm tired! ask me in a bit", '*pant pant* not yet!', 'still resting!']),
   mad: lineBag(['hmph. not playing with a poker.', "no games. i'm mad."]),
   notNow: lineBag(['too dizzy right now @_@', 'wait... the room is spinning']),
@@ -190,6 +190,7 @@ export function markPlayed(ctx) {
 }
 
 // Asked to play while still resting: tired, and a bit more insistent each time you ask.
+// (No countdown in the line: a "give me 42s" bubble doesn't tick down, so it was just wrong a second later.)
 function sayTired(ctx) {
   const asked = ctx.events.count('game-tired', GAME_REST);
   const left = Math.ceil(restLeft(ctx));
