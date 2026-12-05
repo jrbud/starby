@@ -48,6 +48,8 @@ const SECTIONS = [
     ['Star shower', starby('happening', 'star-shower')],
     ['Shooting star', starby('happening', 'shooting-star')],
     ['Black hole', starby('happening', 'black-hole')],
+    ['Asteroids incoming', starby('happening', 'asteroids')],
+    ['Asteroids (10s wave)', starby('asteroids', 10)],
     ['Random one', starby('happening')],
   ]],
   ['Other events', [

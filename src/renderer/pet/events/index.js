@@ -33,7 +33,7 @@
 // CATEGORIES — each has its own way of starting, so they don't share a timer:
 //   category  events                              starts from                         priority
 //   sky       star-shower, shooting-star,         sky timer, 10–15 min (happenings.js)  14
-//             black-hole
+//             black-hole, asteroids (rare)
 //   games     tag, pong, hide-seek, catch,        dialogue / tray menu / games timer   10 (invite 5)
 //             constellation, starby-says, hoop-shot, memory, shuffle, maze, invite
 //             (games.js: every 30s, 30%, 2 min cooldown; hide-seek starts silently;
@@ -70,6 +70,7 @@ import blackHole from './blackHole.js';
 import friend from './friend.js';
 import secret from './secret.js'; // "psst... wanna hear a secret?" (he leans right up to the screen)
 import alienAttack from './alienAttack.js'; // rare (~every 4 h): dodge the aliens' bullets, stuck to the cursor
+import asteroids from './asteroids.js'; // rare sky event: your mouse is his shield against asteroids
 import { gamesMenu } from './games.js';
 import { happenings } from './happenings.js';
 import { dialogue } from '../dialogue/dialogue.js';
@@ -92,7 +93,8 @@ import { dialogue } from '../dialogue/dialogue.js';
 // maze = an action game: drag him through a maze without touching the walls (maze.js).
 // black-hole = a sky event: a black hole pulls him in, keep him away from it (blackHole.js).
 // friend = its own category: another Starby visits (meet them or not), every 20–40 min (friend.js).
-export const EVENTS = [intro, tag, pong, invite, starShower, shootingStar, hideSeek, catchGame, shop, dance, hush, constellation, copycat, starbySays, hoopShot, focus, memory, shuffle, maze, blackHole, friend, secret, alienAttack];
+// asteroids = a rare sky event: "ASTEROIDS INCOMING!!", block them with the cursor shield (asteroids.js).
+export const EVENTS = [intro, tag, pong, invite, starShower, shootingStar, hideSeek, catchGame, shop, dance, hush, constellation, copycat, starbySays, hoopShot, focus, memory, shuffle, maze, blackHole, friend, secret, alienAttack, asteroids];
 
 // Helpers: not events (they never start or take over), but they get the same init / watch /
 // watchFrame hooks. gamesMenu = the rest between games, requestGame and the games timer (games.js);
