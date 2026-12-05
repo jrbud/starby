@@ -35,7 +35,7 @@
 //   sky       star-shower, shooting-star,         sky timer, 10–15 min (happenings.js)  14
 //             black-hole, asteroids (rare)
 //   games     tag, pong, hide-seek, catch,        dialogue / tray menu / games timer   10 (invite 5)
-//             constellation, starby-says, hoop-shot, memory, shuffle, maze, invite
+//             constellation, starby-says, hoop-shot, memory, shuffle, volleyball, maze, invite
 //             (games.js: every 30s, 30%, 2 min cooldown; hide-seek starts silently;
 //             4 min with no game → he asks no matter what)
 //   friend    friend                              its own timer, every 20–40 min (friend.js) 14
@@ -69,6 +69,7 @@ import maze from './maze.js';
 import blackHole from './blackHole.js';
 import friend from './friend.js';
 import secret from './secret.js'; // "psst... wanna hear a secret?" (he leans right up to the screen)
+import volleyball from './volleyball.js'; // keep a beach ball up with him on the taskbar
 import alienAttack from './alienAttack.js'; // rare (~every 4 h): dodge the aliens' bullets, stuck to the cursor
 import asteroids from './asteroids.js'; // rare sky event: your mouse is his shield against asteroids
 import { gamesMenu } from './games.js';
@@ -91,11 +92,12 @@ import { dialogue, isDialogueOpen } from '../dialogue/dialogue.js';
 // focus = "Sorry, I gotta focus": parked bottom-left, silent, until you click/grab him (focus.js).
 // memory = a chill game: click the starbits in the order they light up, 3 harder sets (memory.js).
 // shuffle = a chill game: he hides behind one of 3 asteroids, they shuffle, you pick (shuffle.js).
-// maze = an action game: drag him through a maze without touching the walls (maze.js).
+// maze = an action game: drag him through a maze without touching the walls (maze.js). Developer window only.
+// volleyball = an action game: touch the beach ball with your mouse to hit it back to him, faster and faster (volleyball.js).
 // black-hole = a sky event: a black hole pulls him in, keep him away from it (blackHole.js).
 // friend = its own category: another Starby visits (meet them or not), every 20–40 min (friend.js).
 // asteroids = a rare sky event: "ASTEROIDS INCOMING!!", block them with the cursor shield (asteroids.js).
-export const EVENTS = [intro, tag, pong, invite, starShower, shootingStar, hideSeek, catchGame, shop, dance, hush, constellation, copycat, starbySays, hoopShot, focus, memory, shuffle, maze, blackHole, friend, secret, alienAttack, asteroids];
+export const EVENTS = [intro, tag, pong, invite, starShower, shootingStar, hideSeek, catchGame, shop, dance, hush, constellation, copycat, starbySays, hoopShot, focus, memory, shuffle, maze, volleyball, blackHole, friend, secret, alienAttack, asteroids];
 
 // Helpers: not events (they never start or take over), but they get the same init / watch /
 // watchFrame hooks. gamesMenu = the rest between games, requestGame and the games timer (games.js);

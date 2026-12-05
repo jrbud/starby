@@ -57,32 +57,25 @@ const CLOSE_FACES = ['happy', 'talking', 'glistening', 'spittle'];
 // His secrets: real self-disclosure, a little embarrassing, cute. Lowercase, no emojis, and never
 // anything about being a program (he's a star). Keep them under ~100 characters so the bubble fits.
 const SECRETS = lineBag([
-  "i've been around for billions of years and i still can't whistle.",
-  "i'm scared of the dark. which is really awkward, because space is mostly dark.",
-  "when you drag me around... i kinda like it. don't tell the other stars.",
-  'i named your cursor. its name is gerald.',
+  "space is lonely and cold, i like your screen better.",
+  "the universe ends sooner than you think... be yourself!",
+  "there's actually an outer space to space... yeah that's infinte...",
   "i don't know every constellation. i make some up and hope you don't notice.",
-  'i fell asleep during a supernova once. i told everyone i saw the whole thing.',
-  "the starbits aren't an accident. i leave them for you on purpose.",
+  "the sun has a huge ego. i mean i get it but c\'mon.",
   "you're my favorite human. i've met so many humans. still you.",
-  'i practice my wink in your screen reflection when you look away.',
-  'i talk to your desktop icons at night. the recycle bin is a great listener.',
-  "i'm actually really shy. all the talking is just me being nervous.",
-  'when you leave, i sit really still so i don\'t miss the second you come back.',
-  'i cried at a sunset once. a star. crying at a sun. so embarrassing.',
-  'i tried to eat a starbit once. it tasted like a sneeze.',
-  'sometimes i pretend the taskbar is a stage and i\'m super famous.',
+  'i talk to your desktop icons at night... recycle bin is a great listener.',
+  'i cried at a sunset once. a star. crying at a star. so stupid, embarrassing.',
+  'i tried to eat a starbit once. tried...',
   "my real name is about 400 syllables long. i like starby way better.",
-  "i've seen everything in the universe... and you're still one of the best parts.",
 ]);
 
 const LINES = {
   ask: lineBag(['psst... wanna hear a secret?', 'hey... can you keep a secret?', 'i have a secret... wanna hear it?']),
   declined: lineBag(['oh... okay. it was a good one though...', "aw. fine. i'll keep it to myself...", '*sniff* nobody wants my secrets...']),
   ignored: lineBag(['...nevermind then', 'maybe some other time!']),
-  lean: lineBag(['psst... come closer...', "okay... don't laugh...", "promise you won't tell?", 'closer... closer...']),
+  lean: lineBag(['psst... come closer...', "okay... don't laugh...", "promise you won't tell?"]),
   after: lineBag(['...that stays between us!', 'okay, forget i said that', 'hehe...', "don't tell anyone, okay?"]),
-  gotcha: lineBag(['hehehe, gotcha!', 'pranked!', "you fell for it!"]),
+  gotcha: lineBag(['hehehe, gotcha!', 'blehhhhhh!', "you fell for it fool!"]),
 };
 
 const easeInOut = (u) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, u)));

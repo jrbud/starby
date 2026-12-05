@@ -24,6 +24,10 @@
 const SPRITE_DIR = '../../../assets/sprite'; // relative to src/renderer/pet/index.html
 export const DEFAULT_SET = 'sunny';
 
+// Popcorn (the 'watching' face below): he just watches for this many 0.5s steps between bites
+// (24 = 12 seconds), so the snacking stays occasional.
+const POPCORN_WATCH_STEPS = 24;
+
 // face (pet.face) → files and seconds per frame. Faster for busy faces, slow for sleep.
 export const FACES = {
   happy: { files: ['idle-1', 'idle-2'], every: 0.6 }, // default: standing, content
@@ -55,8 +59,9 @@ export const FACES = {
   sad: { files: ['sad-1', 'sad-2'], every: 0.6, fallback: 'grumpy' }, // sad mood: crying
   cheering: { files: ['cheer-1', 'cheer-2'], every: 0.25, fallback: 'playful' }, // cheerleader (pom-poms)
   gaming: { files: ['gamer-1', 'gamer-2'], every: 0.3, fallback: 'calm' }, // focus mode, game controller in hand
-  // focus mode, eating popcorn: watches (1), hand to mouth (3), chews (2). A file listed twice is held twice as long.
-  watching: { files: ['watching-1', 'watching-1', 'watching-3', 'watching-2', 'watching-2'], every: 0.5, fallback: 'calm' },
+  // focus mode, eating popcorn: mostly just WATCHES (1) for POPCORN_WATCH_STEPS steps, then a bite: hand
+  // to mouth (3), chews (2). A file listed several times is held that many steps (`every` each).
+  watching: { files: [...Array(POPCORN_WATCH_STEPS).fill('watching-1'), 'watching-3', 'watching-2', 'watching-2'], every: 0.5, fallback: 'calm' },
 };
 
 // FALLBACK FACES: a face with `fallback` only uses ITS OWN color set's frames. If the equipped

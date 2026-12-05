@@ -450,7 +450,7 @@ const STAT_GROUPS = [
 // Game names as players know them (events/games.js labels; that file isn't loaded in this window).
 const GAME_LABELS = {
   tag: 'Tag', pong: 'Pong', 'hide-seek': 'Hide & Seek', catch: 'Catch', 'starby-says': 'Starby Says',
-  'hoop-shot': 'Hoop Shot', maze: 'Maze', shuffle: 'Asteroid Shuffle', memory: 'Memory', constellation: 'Star Quiz',
+  'hoop-shot': 'Hoop Shot', shuffle: 'Asteroid Shuffle', memory: 'Memory', constellation: 'Star Quiz', volleyball: 'Volleyball',
 };
 const gameLabel = (name) => GAME_LABELS[name] || name.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 

@@ -3,7 +3,10 @@
 // Every line is drawn in the team's talkbox art (./talkbox.js: picks the bubble size, squishes it
 // so short lines don't get tall empty bubbles, boils frame 1 ↔ 2). The bubble sits above his head
 // with the tail pointing at him, and is kept ON SCREEN every frame while it shows:
-//   - near the left/right edge it slides sideways (the tail stays as close to him as it can)
+//   - near the left/right edge HE steps away from it (pet.js makeSpeechRoom, using reach() below),
+//     so the bubble can stay centered on him with the tail pointing right at him. Only while
+//     something holds him in place (dragged, flying, a game that IS his position...) does the
+//     bubble slide sideways instead (the tail then stays as close to him as it can).
 //   - no room above him (top of the screen) → it flips below him, tail pointing up
 // It can also show an OBJECT instead of words (showContent), in the speech box or the THOUGHT CLOUD
 // (style 'think'): behaviors/dream.js uses the cloud for his dreams while he sleeps, so dreams follow the same one-bubble-at-a-time rule as his speech.
@@ -64,10 +67,13 @@ export function createBubble(el, opts = {}) {
   let raf = null;
   let tb = null; // the talkbox showing now (speech or think)
   const boxes = {}; // style → its talkbox, made on first use
+  // How far the bubble reaches sideways when it sits exactly where it should (tail on him), in px
+  // from the left edge of his box: { from, to }. null while nothing shows. See reach().
+  let reach = null;
 
   function place() {
     raf = null;
-    if (!tb || !el.classList.contains('talkbox-host') || el.classList.contains('hidden')) return;
+    if (!tb || !el.classList.contains('talkbox-host') || el.classList.contains('hidden')) { reach = null; return; }
     const pw = petEl.offsetWidth;
     const ph = petEl.offsetHeight;
     const r = petEl.getBoundingClientRect();
@@ -83,6 +89,7 @@ export function createBubble(el, opts = {}) {
     const headY = ph / 2 - (z * ph) / 2;
     const feetY = ph / 2 + (z * ph) / 2;
     let left = (think ? pw * THINK_TIP.x : pw / 2) - tb.tailFrac * W; // tail tip over his middle (cloud: his upper-left)
+    reach = { from: left, to: left + W };
     let top = think ? ph * THINK_TIP.y - H : headY - H - GAP;
     let flipped = r.top + top < a.top + EDGE; // no room above → below him, tail up
     if (flipped) top = feetY + GAP;
@@ -101,7 +108,12 @@ export function createBubble(el, opts = {}) {
     const oy = flipped ? 0 : tb.h;
     const tx = left - ox * (1 - s);
     const ty = top - oy * (1 - s);
-    tb.el.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${s})`;
+    // left/top for the position, transform only for the size: the pop animation (the `scale`
+    // property in show()) then grows it from its tail where it is, instead of from the top-left of
+    // his box (with a translate here, the bubble slid sideways a little while it popped).
+    tb.el.style.left = `${tx.toFixed(1)}px`;
+    tb.el.style.top = `${ty.toFixed(1)}px`;
+    tb.el.style.transform = `scale(${s})`;
     tb.el.style.transformOrigin = `${(tb.tailFrac * 100).toFixed(1)}% ${flipped ? '0%' : '100%'}`;
     raf = requestAnimationFrame(place); // follow him (and the screen edges) while it shows
   }
@@ -109,6 +121,7 @@ export function createBubble(el, opts = {}) {
   function hide() {
     clearTimeout(hideTimer);
     el.classList.add('hidden');
+    reach = null;
   }
   registerSpeechBubble(hide); // the dialogue hides this bubble when it opens
 
@@ -134,7 +147,7 @@ export function createBubble(el, opts = {}) {
       el.appendChild(tb.el);
       el.classList.add('talkbox-host');
       // A quick pop from the tail (the `scale` property, so it doesn't fight the placement transform).
-      tb.el.animate([{ scale: '0.85' }, { scale: '1' }], { duration: 170, easing: 'cubic-bezier(0.2, 1.4, 0.4, 1)' });
+      tb.el.animate([{ scale: '0.85' }, { scale: '1' }], { duration: 170, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' });
     } else if (fallbackText != null) {
       el.classList.remove('talkbox-host'); // art not loaded yet: the plain box
       el.textContent = fallbackText.toLowerCase(); // he never speaks in uppercase
@@ -143,9 +156,12 @@ export function createBubble(el, opts = {}) {
     }
     el.classList.remove('hidden');
     speechBubbleShown(); // a dialogue talkbox still shrinking away disappears now (no overlap)
-    if (!raf) raf = requestAnimationFrame(place);
     clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => el.classList.add('hidden'), ms);
+    hideTimer = setTimeout(() => { el.classList.add('hidden'); reach = null; }, ms);
+    // Place it now (not next frame): measures reach() right away, so pet.js makes room from this
+    // very frame. place() keeps itself going with one requestAnimationFrame loop.
+    cancelAnimationFrame(raf);
+    place();
     return true;
   }
 
@@ -175,6 +191,14 @@ export function createBubble(el, opts = {}) {
     isShowing: () => Boolean(speechTakenBy()) || !el.classList.contains('hidden'),
     /** Hide right now (e.g. a video call just started, see events/hush.js). */
     hide,
+    /**
+     * Where the bubble wants to be sideways, in px from the left edge of his box: { from, to }
+     * (from < 0 = it starts left of him), or null while nothing shows. pet.js keeps him at least
+     * that far from the screen's edges, so the bubble never has to slide off him.
+     */
+    reach: () => (el.classList.contains('hidden') ? null : reach),
+    /** px the bubble keeps clear of the screen edges (pet.js makes room with the same margin). */
+    EDGE,
   };
   return instance;
 }

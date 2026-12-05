@@ -535,6 +535,7 @@ const STARBY_WINS = {
   'hide-seek': ['star-won'], // you didn't find him
   'starby-says': ['lost'], // you fell for it / were too slow
   catch: ['out'], // you missed him too many times
+  volleyball: ['missed'], // the ball landed on your side
 };
 
 let lastX = null;
