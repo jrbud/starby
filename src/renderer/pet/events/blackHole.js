@@ -16,9 +16,8 @@
 // only while he's swallowed does it own him (pet.mode = 'swallowed'). High priority like the other
 // sky events (interrupts a dance; the sky timer waits for games). Decisions on ticks, the pull every
 // frame (events run after behaviors, so the pull is added on top of walking / flying).
-// ART: there's no black hole art yet, so it's a PLACEHOLDER: the team's moon PNG
-// (assets/events/moon.png), darkened with a purple glow and slowly spinning (CSS effects on the PNG).
-// Swap HOLE_ART (and drop HOLE_FILTER) when black hole art exists. Nothing is drawn by code.
+// ART: the team's two black hole frames (assets/events/events-1.png, events-2.png), swapped every
+// HOLE_FRAME seconds while the whole thing slowly spins. Nothing is drawn by code.
 // DevTools: starby.happening('black-hole'), or tray menu → Developer → "Start black hole now".
 import { rand } from '../behaviors/motion.js';
 import { lineBag } from '../behaviors/chatter.js';
@@ -28,8 +27,12 @@ import { launch } from '../behaviors/drag.js';
 import { TICK_SECONDS } from '../core/clock.js';
 
 // ---- Tuning ----
-const HOLE_ART = '../../../assets/events/moon.png'; // PLACEHOLDER black hole; relative to src/renderer/pet/index.html
-const HOLE_FILTER = 'grayscale(1) brightness(0.18) drop-shadow(0 0 14px rgba(150, 100, 255, 0.95)) drop-shadow(0 0 32px rgba(110, 60, 220, 0.6))';
+// The two animation frames; relative to src/renderer/pet/index.html.
+const HOLE_FRAMES = ['../../../assets/events/events-1.png', '../../../assets/events/events-2.png'];
+const HOLE_FRAME = 0.25; // seconds per frame
+// The swirl fills only ~68% of its 2048px canvas (transparent padding around it), so the images are
+// drawn this much bigger than the hole's box, centered, to make the swirl itself HOLE_SIZE across.
+const HOLE_ART_SCALE = 1.46;
 const HOLE_SIZE = 150; // px
 const LAST_FOR = [10, 15]; // seconds the black hole stays open
 const SPAWN_AWAY = 380; // px: opens at least this far from him
@@ -82,11 +85,15 @@ function injectStyles() {
       transition: scale ${OPEN_FOR}s cubic-bezier(0.3, 1.4, 0.5, 1); scale: 0;
     }
     .black-hole.open { scale: 1; }
-    .black-hole img {
-      width: 100%; height: 100%; object-fit: contain; filter: ${HOLE_FILTER};
+    .black-hole .frames {
+      position: absolute; inset: ${(-(HOLE_ART_SCALE - 1) / 2) * 100}%;
       animation: black-hole-spin 2.4s linear infinite;
     }
+    .black-hole img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    /* Frame 2 sits on top of frame 1 and blinks on/off: the two frames alternate. */
+    .black-hole img + img { animation: black-hole-flip ${HOLE_FRAME * 2}s steps(1) infinite; }
     @keyframes black-hole-spin { to { rotate: 360deg; } }
+    @keyframes black-hole-flip { 0% { opacity: 0; } 50% { opacity: 1; } }
   `;
   document.head.appendChild(style);
 }
@@ -116,12 +123,17 @@ function showHole(ctx, at) {
   if (!holeEl) {
     holeEl = document.createElement('div');
     holeEl.className = 'black-hole';
-    const img = document.createElement('img');
-    img.src = HOLE_ART;
-    img.alt = '';
-    img.draggable = false;
-    img.onerror = () => console.warn(`[black-hole] missing art: ${HOLE_ART}`);
-    holeEl.appendChild(img);
+    const frames = document.createElement('div');
+    frames.className = 'frames';
+    for (const src of HOLE_FRAMES) {
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = '';
+      img.draggable = false;
+      img.onerror = () => console.warn(`[black-hole] missing art: ${src}`);
+      frames.appendChild(img);
+    }
+    holeEl.appendChild(frames);
   }
   // Placed with left/top, NOT transform: translate. The open/close animation uses the CSS `scale`
   // property, which the browser applies on top of `transform`, so it scaled the translate too: closing,

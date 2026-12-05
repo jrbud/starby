@@ -27,8 +27,8 @@
 // alien-blue.png and bullet.png, all on the same 2048×2048 canvas. The bullet is drawn where it sits in
 // the alien's cannon, so its spot on that canvas IS the muzzle: bullets leave from exactly there. The
 // empty canvas around the bullet is trimmed at load. Effects: the team's impact1/2 + dust1/2
-// (../effects.js). The black hole he comes back through is the same PLACEHOLDER as events/blackHole.js
-// (the team's moon PNG, darkened, with a purple glow): swap HOLE_ART in both when black hole art exists.
+// (../effects.js). The black hole he comes back through is the team's black hole art, the same two
+// frames as events/blackHole.js (assets/events/events-1.png / events-2.png), alternating and spinning.
 // Missing art: a console warning, and the random timer never starts it (so it can't run invisible).
 //
 // TIMER: due a random GAP_HOURS after the last one, on the wall clock, remembered in this window's
@@ -103,9 +103,10 @@ const MAX_FX = 30; // cap on effects at once
 const FOLLOW_RATE = 28; // how tightly he sticks to the cursor (higher = tighter)
 const ATTACH_SPEED = 1600; // px/s max while he first flies over to the cursor
 
-// Black hole (same placeholder as events/blackHole.js)
-const HOLE_ART = '../../../assets/events/moon.png';
-const HOLE_FILTER = 'grayscale(1) brightness(0.18) drop-shadow(0 0 14px rgba(150, 100, 255, 0.95)) drop-shadow(0 0 32px rgba(110, 60, 220, 0.6))';
+// Black hole (same art as events/blackHole.js: two frames, alternating)
+const HOLE_FRAMES = ['../../../assets/events/events-1.png', '../../../assets/events/events-2.png'];
+const HOLE_FRAME = 0.25; // seconds per frame
+const HOLE_ART_SCALE = 1.46; // the swirl fills ~68% of its canvas: draw the PNGs this much bigger
 const HOLE_SIZE = 150; // px
 const HOLE_OPEN = 0.45; // seconds to open / close
 const SPIT_SPEED = 800; // px/s he's spat out at
@@ -231,8 +232,11 @@ function injectStyles() {
       transition: scale ${HOLE_OPEN}s cubic-bezier(0.3, 1.4, 0.5, 1); scale: 0;
     }
     .alien-hole.open { scale: 1; }
-    .alien-hole img { width: 100%; height: 100%; object-fit: contain; filter: ${HOLE_FILTER}; animation: alien-hole-spin 2.4s linear infinite; }
+    .alien-hole .frames { position: absolute; inset: ${(-(HOLE_ART_SCALE - 1) / 2) * 100}%; animation: alien-hole-spin 2.4s linear infinite; }
+    .alien-hole img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    .alien-hole img + img { animation: alien-hole-flip ${HOLE_FRAME * 2}s steps(1) infinite; }
     @keyframes alien-hole-spin { to { rotate: 360deg; } }
+    @keyframes alien-hole-flip { 0% { opacity: 0; } 50% { opacity: 1; } }
   `;
   document.head.appendChild(style);
 }
@@ -650,12 +654,17 @@ function openHole(ctx, at) {
   if (!holeEl) {
     holeEl = document.createElement('div');
     holeEl.className = 'alien-hole';
-    const img = document.createElement('img');
-    img.src = HOLE_ART;
-    img.alt = '';
-    img.draggable = false;
-    img.onerror = () => console.warn(`[alien-attack] missing art: ${HOLE_ART}`);
-    holeEl.appendChild(img);
+    const frames = document.createElement('div');
+    frames.className = 'frames';
+    for (const src of HOLE_FRAMES) {
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = '';
+      img.draggable = false;
+      img.onerror = () => console.warn(`[alien-attack] missing art: ${src}`);
+      frames.appendChild(img);
+    }
+    holeEl.appendChild(frames);
   }
   holeEl.style.left = `${at.x - HOLE_SIZE / 2}px`;
   holeEl.style.top = `${at.y - HOLE_SIZE / 2}px`;
