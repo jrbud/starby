@@ -249,7 +249,7 @@ h3 { margin: 0 0 4px; font-size: 22px; font-weight: 600; }
   width: 46px; /* keep in sync with SIZE in main.js */
   height: 46px;
   pointer-events: auto;
-  cursor: crosshair;
+  cursor: default; /* the normal arrow: collecting is just hovering */
 }
 .sky-bit img {
   width: 100%;

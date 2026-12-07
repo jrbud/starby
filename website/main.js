@@ -79,7 +79,7 @@ document.querySelectorAll('img.pose[data-frames]').forEach((img) => {
   let pokes = 0;
 
   // While he talks he plays the team's opensesame.gif (it animates by itself).
-  const TALK_GIF = `${ASSETS}/sprite/sunny/opensesame.gif`;
+  const TALK_GIF = `${ASSETS}/sprite/opensesame.gif`;
   new Image().src = TALK_GIF;
 
   const loops = {
