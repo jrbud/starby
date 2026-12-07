@@ -79,6 +79,22 @@ const LINES = {
 // or affordable; when you're short he says how many starbits are missing instead), `bought` when
 // you buy it. Items without an entry use the general LINES above. Lowercase, no emojis, ≤120 chars.
 const ITEM_LINES = {
+  tophat: {
+    tryOn: ['how stylish!', 'i look so fancy!', 'i feel magical in this'],
+    bought: ['i love it! thank you!', 'ta-da!', 'i\'m gonna look so great!'],
+  },
+  propeller: {
+    tryOn: ['this reminds me of when i was a baby star', 'i feel so joyful!', 'this makes me want a lollipop really bad', 'this makes me happy :)'],
+    bought: ['yay!!! thank you!', 'i\'ll try not to fly away!', 'thank you thank you!'],
+  },
+  bow: {
+    tryOn: ['i look so pretty!', 'i\'m the cutest star ever', 'so cute!'],
+    bought: ['i love it!', 'yay :3', 'now i\'m the cutest star ever! thank you!'],
+  },
+  halo: {
+    tryOn: ['i feel so graceful', 'i\'ll bless your desktop', 'how angelic!', 'it kinda reminds me of saturn'],
+    bought: ['so cute! thank you!', 'i\'ve always wanted one of these, thanks!'],
+  },
   antenna: {
     tryOn: ['beep boop. i can hear space now', 'the aliens will think i\'m one of them', 'take me to your leader... oh wait, that\'s me'],
     bought: ['beep boop! thank you!', 'my antennae! i can hear the stars humming'],
@@ -98,6 +114,22 @@ const ITEM_LINES = {
   flowercrown: {
     tryOn: ['i\'m flower royalty!', 'it smells like spring', 'do the flowers suit me?'],
     bought: ['i feel so pretty!', 'thank you! i\'ll water it every day'],
+  },
+  tie: {
+    tryOn: ['so professional!', 'business, business, business', 'executive starby!', ],
+    bought: ['thank you!', 'now i\'m ready for all my meetings!'],
+  },
+  lollipop: {
+    tryOn: ['can i lick it just once?', 'ooh yummy!', 'i need it!'],
+    bought: ['mine! all mine! thank you!', 'i\'m gonna try it right now!'],
+  },
+  balloon: {
+    tryOn: ['wow a balloon!', 'i hope i don\'t float away with this', 'so fun!'],
+    bought: ['yay! thank you!', 'i\' hold on to it extra tight!'],
+  },
+  startail: {
+    tryOn: ['i feel like a constellation!', 'they\'re like a bunch of little friends!', 'oh my stars!'],
+    bought: ['i\'m extra sparkly now, thank you!', 'thank you thank you!'],
   },
   swirlpop: {
     tryOn: ['ooh, a rainbow swirl!', 'can i lick it just once?', 'it\'s almost as big as my eye!'],
@@ -119,13 +151,29 @@ const ITEM_LINES = {
     tryOn: ['look! i\'m an angel!', 'flap flap flap', 'do you think i can fly higher now?'],
     bought: ['my wings! i feel so light!', 'thank you! i\'ll be your little angel'],
   },
+  sneakers: {
+    tryOn: ['i\'m gonna run extra fast in these', 'will these make us better at hoop shot?', 'they\'re so comfy!'],
+    bought: ['i look so cool! thank you!', 'nice!! thanks!'],
+  },
+  boots: {
+    tryOn: ['these are definitely for walking', 'i\'m ready for work!', 'they\'re so cool!', '*stomp stomp*', 'they\'re kinda heavy, but they\'re cool!'],
+    bought: ['thank you very much!', 'boots!!'],
+  },
   heels: {
     tryOn: ['click clack click clack', 'i\'m so tall now!', 'how does anyone walk in these?'],
     bought: ['i\'m gonna strut all over your screen', 'fancy feet! thank you!'],
   },
+  danceshoes: {
+    tryOn: ['these make me wanna dance!', 'tap tap tap!', 'put on a song, let\'s go!'],
+    bought: ['dance party! thank you!', 'my feet won\'t stop moving now'],
+  },
   starling: {
     tryOn: ['aww, a baby star! hi little one', 'shh... it\'s busy with its pacifier', 'can we keep it? pleeease?'],
     bought: ['welcome to the family, little one!', 'i\'ll take such good care of you!'],
+  },
+  ufo: {
+    tryOn: ['i wonder who\'s driving it...', 'woah! watch where you\'re flying!', 'a new friend! hello!', 'let\'s fly to a new galaxy!'],
+    bought: ['now i have someone to float with! thank you!', 'let\'s see who\'s faster!', 'woah...'],
   },
   comet: {
     tryOn: ['a pet comet! it\'s so floaty', 'careful, it spins when it\'s happy', 'who\'s a good comet? you are!'],
@@ -135,10 +183,7 @@ const ITEM_LINES = {
     tryOn: ['oh, that\'s paul. he\'s really fast', 'paul! slow down, buddy!', 'blink and you\'ll miss him'],
     bought: ['paul\'s coming with us! try to keep up', 'welcome aboard, paul! zoom zoom'],
   },
-  danceshoes: {
-    tryOn: ['these make me wanna dance!', 'tap tap tap!', 'put on a song, let\'s go!'],
-    bought: ['dance party! thank you!', 'my feet won\'t stop moving now'],
-  },
+
 };
 const itemLine = (item, kind) => {
   const lines = item.slot === 'accessory' ? ITEM_LINES[item.value]?.[kind] : null;
@@ -342,6 +387,7 @@ function renderLists() {
   }
   lists.scrollTop = scroll;
   fitNames();
+  fitTitle();
 }
 
 // Item names are always shown in full: long ones ("Rainbow Ribbon") wrap between words onto more
@@ -378,6 +424,23 @@ function fitNames() {
   }
 }
 window.addEventListener('fontscale', fitNames);
+
+// The category page's title stays on ONE line (shop.css .category-title: no wrapping, so never
+// "Buddie / s"). If it's wider than the space beside Back (a long name at a big Font size), it's
+// made smaller, a step at a time, just until it fits, but not below TITLE_MIN of its normal size.
+const TITLE_MIN = 0.55;
+function fitTitle() {
+  const title = document.querySelector('.category-title');
+  if (!title) return;
+  title.style.fontSize = ''; // start from the CSS size (26px × Font size)
+  const full = parseFloat(getComputedStyle(title).fontSize);
+  let px = full;
+  while (title.scrollWidth > title.clientWidth + 0.5 && px > full * TITLE_MIN) {
+    px -= 0.5;
+    title.style.fontSize = `${px}px`;
+  }
+}
+window.addEventListener('fontscale', fitTitle);
 
 function renderAction() {
   const btn = $('action');
