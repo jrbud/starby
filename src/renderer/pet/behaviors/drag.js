@@ -28,6 +28,7 @@ import { TICK_SECONDS } from '../core/clock.js';
 import { flingTuning, DEFAULT_FLING_POWER } from '../../shared/flingTuning.js';
 import { rulesFor } from './moods.js';
 import { sfx } from '../../shared/sfx.js';
+import { isDialogueOpen } from '../dialogue/dialogue.js';
 
 // A release at least this fast (px/s, after Fling power) plays a throw sound; slower is just
 // putting him down after a drag.
@@ -374,6 +375,9 @@ export default {
 
     petEl.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
+      // His menu is up (right-click dialogue or an event's question): he's busy asking you something,
+      // so clicking him does nothing (no "talk to me" click, no picking him up). Answer with the boxes.
+      if (isDialogueOpen()) { e.preventDefault(); e.stopPropagation(); return; }
       pressing = true;
       moved = false;
       start = { x: e.clientX, y: e.clientY };

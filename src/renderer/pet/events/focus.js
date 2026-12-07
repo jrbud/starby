@@ -63,7 +63,7 @@
 // Above hush (15): if a call starts while focusing he's already quiet and parked.
 // Owns the star via pet.mode = 'focus'; sets pet.faceOverride (mood.js honours it).
 // DevTools: starby.startEvent('focus').
-import { approach, petBounds, rand } from '../behaviors/motion.js';
+import { approach, petBounds, rand, speechSafeX } from '../behaviors/motion.js';
 import { requestMood } from '../behaviors/mood.js';
 import { lineBag } from '../behaviors/chatter.js';
 import { flavorFor, LAUNCHER_KEYS, MURMUR_EVERY } from './focusFlavors.js';
@@ -136,7 +136,7 @@ const LINES = {
   goalDone: lineBag(['one down!', 'good progress!', 'check!', 'boom!', 'go go go!']),
   allGoalsDone: lineBag(['all done!', 'wow you\'re so dedicated!', 'tens across the board', 'is it snack time?', 'great job :0', 'so smart :)', 'look at you!', 'you\'re a star!']),
   timerEnded: lineBag(['ding ding ding!', 'time\'s up!', 'is it snack time?', 'the timer\'s done!', 'break time! you\'ve earned it ;3', 'ok timer... we hear you', 'ok done for now :)']),
-  study: lineBag(['stay focused!', 'keep  up to good work!', 'you shine bright!', 'wow so focused :o', 'me when i\'m focused', 'you\'re doing great :3', 'ok studious!', '*hums*', 'la la laa~', 'i like seeing your progress :)', 'maybe i\'ll work too... jk', 'you\'re doing great!']),
+  study: lineBag(['stay focused!', 'keep up to good work!', 'you shine bright!', 'wow so focused :o', 'me when i\'m focused', 'you\'re doing great :3', 'ok studious!', '*hums*', 'la la laa~', 'i like seeing your progress :)', 'maybe i\'ll work too... jk', 'you\'re doing great!']),
 };
 
 let endFocus = null;
@@ -184,9 +184,21 @@ function finish(result) {
   end?.(result);
 }
 
-const corner = (ctx) => {
+// WHERE HIS GROUND IS in focus mode. Normally the bottom of the usable screen: he stands on the
+// taskbar. But a FULLSCREEN app (a video, a game) covers the taskbar, while Windows still reports the
+// work area without it, so he'd float in mid-air where the hidden taskbar is. While something's
+// fullscreen his ground is the real bottom of the display (and its real left/right edges: a taskbar
+// on a side is hidden too). The pet window covers the whole display, so that's its own size.
+function focusBounds(ctx) {
   const b = petBounds(ctx);
-  return { x: b.minX + EDGE, y: b.maxY }; // bottom-left, standing on the taskbar line
+  if (!fullscreen) return b;
+  const S = ctx.pet.size;
+  return { ...b, minX: 0, maxX: Math.max(0, window.innerWidth - S), maxY: Math.max(b.minY, window.innerHeight - S) };
+}
+
+const corner = (ctx) => {
+  const b = focusBounds(ctx);
+  return { x: b.minX + EDGE, y: b.maxY }; // bottom-left: on the taskbar, or the screen's bottom while fullscreen
 };
 
 const setPhase = (p) => { phase = p; t = 0; };
@@ -476,7 +488,7 @@ export default {
     const S = pet.size;
 
     if (phase === 'drop') {
-      const b = petBounds(ctx);
+      const b = focusBounds(ctx);
       // Ballistic: gravity pulls down, the air slows him sideways a little.
       dropVel.y = Math.min(DROP_MAX_SPEED, dropVel.y + DROP_GRAVITY * dt);
       dropVel.x *= Math.exp(-AIR_DRAG * dt);
@@ -600,8 +612,8 @@ export default {
     // His spot is always ON the taskbar line, worked out fresh every frame from his CURRENT size:
     // pet.x/y is his top-left corner, so a spot saved at one size left him floating after making
     // him smaller in Settings, or with his feet below the screen after making him bigger. Same if
-    // the taskbar moves. (Kept on screen sideways too.)
-    const b = petBounds(ctx);
+    // the taskbar moves, or a fullscreen app hides it (focusBounds). (Kept on screen sideways too.)
+    const b = focusBounds(ctx);
     target.y = b.maxY;
     target.x = Math.max(b.minX, Math.min(b.maxX, target.x));
     // "Stretch your legs": move his spot (target) along the bottom, a step at a time.
@@ -630,8 +642,9 @@ export default {
         }
       }
     }
-    // Back to (and staying on) his spot: a quick glide if the dialogue had moved him.
-    pet.x = approach(pet.x, target.x, dt, 9);
+    // Back to (and staying on) his spot: a quick glide if the dialogue had moved him. While he talks
+    // the spot gives his bubble room (speechSafeX), so its tail points at him even in the corner.
+    pet.x = approach(pet.x, speechSafeX(ctx, target.x), dt, 9);
     pet.y = approach(pet.y, target.y, dt, 9);
     tilt = approach(tilt, 0, dt, 10); // (a thrown landing can leave him tilted)
     pet.rotation = tilt;

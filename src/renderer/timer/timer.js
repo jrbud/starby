@@ -77,7 +77,11 @@ let alarm = null;
 
 function setState(next) {
   if (next === 'done' && !alarm) alarm = sfx.loop('alarm');
-  if (next !== 'done' && alarm) { alarm.stop(); alarm = null; }
+  if (next !== 'done' && alarm) {
+    alarm.stop();
+    alarm = null;
+    api.timerAlarmOff?.(); // the window goes back below the shop (it came to the front when time ran out)
+  }
   state = next;
   body.dataset.state = next;
   clearInterval(ticker);

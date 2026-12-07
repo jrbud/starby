@@ -15,20 +15,26 @@
 //            he can't go up into the aliens' band). The aliens scramble around the top, bumping into
 //            each other (they never pass through each other: impact + dust effects on every bump) and
 //            shoot down at him, lots of bullets, more and in fancier patterns as it goes. His hitbox is
-//            small (STARBY_HIT) and the bullets are slow-ish, so it's busy but fair.
+//            small (STARBY_HIT) and the bullets are slow-ish, so it's busy but fair. BULLET SIZE IS
+//            INVERTED to his size (Settings → Starby size): a big Starby gets small bullets (easier), a
+//            small Starby gets big ones (harder), see BULLET_LEN.
 //     hit    ONE hit and he bursts and vanishes (the quit-the-app star burst, fx.js goodbyeBurst). The
 //            aliens stop shooting, celebrate, then dive down off the bottom of the screen; no more come.
 //            Then a black hole opens and spits him back out: "oh, i forgot i can't die lol". No reward.
 //     won    time's up: the aliens run out of bullets. Starby dances; the aliens: "oh..." "we're out of
 //            bullets..." "awkward..." "we'll be back!" and they're gone VERY fast (POW: impact + dust
 //            where each one was). REWARD starbits burst out of him (a rare event, so a lot).
+//     LAST BULLETS: once the aliens stop shooting (out of bullets, or after they hit him) the bullets
+//            still in the air can't hurt him any more, and they're never just removed: they keep flying
+//            until they've left the screen (the event waits for them), and any still around after
+//            LEFTOVER_WAIT pop in a puff of dust + sparkles (popBullets).
 //
 // ART (the team's, nothing drawn by code): assets/events/aliens/alien-green.png, alien-purple.png,
 // alien-blue.png and bullet.png, all on the same 2048×2048 canvas. The bullet is drawn where it sits in
 // the alien's cannon, so its spot on that canvas IS the muzzle: bullets leave from exactly there. The
 // empty canvas around the bullet is trimmed at load. Effects: the team's impact1/2 + dust1/2
-// (../effects.js). The black hole he comes back through is the same PLACEHOLDER as events/blackHole.js
-// (the team's moon PNG, darkened, with a purple glow): swap HOLE_ART in both when black hole art exists.
+// (../effects.js). The black hole he comes back through is the team's black hole art, the same two
+// frames as events/blackHole.js (assets/events/events-1.png / events-2.png), alternating and spinning.
 // Missing art: a console warning, and the random timer never starts it (so it can't run invisible).
 //
 // TIMER: due a random GAP_HOURS after the last one, on the wall clock, remembered in this window's
@@ -42,14 +48,14 @@
 // dance, waits for games; a call / fullscreen app / focus (higher) still ends it cleanly.
 // DevTools: starby.aliens() (now), starby.aliens(10) (only 10 seconds of shooting, for testing),
 //           starby.nextAliens() → minutes until the next one.
-import { rand, clamp, approach } from '../behaviors/motion.js';
+import { rand, clamp, approach, speechSafeX } from '../behaviors/motion.js';
 import { lineBag } from '../behaviors/chatter.js';
 import { requestMood } from '../behaviors/mood.js';
 import { burstStarbits } from '../behaviors/starbits.js';
 import { launch } from '../behaviors/drag.js';
 import { goodbyeBurst } from '../behaviors/fx.js';
 import { createEffects } from '../effects.js';
-import { createTalkbox, loadTalkbox } from '../talkbox.js';
+import { createActorBubble, roomStep } from '../actorBubble.js';
 import { showMenu, closeMenu } from '../dialogue/dialogue.js';
 import { sfx } from '../../shared/sfx.js';
 
@@ -70,9 +76,14 @@ const NEXT_KEY = 'starby:aliens:nextAt'; // localStorage: wall-clock ms of the n
 const ALIEN_SIZE = 1.15;
 const ALIEN_HIT = 0.34; // aliens bump as circles this many alien-sizes across (radius)...
 const ALIEN_HIT_Y = 0.55; // ...centered this far down their box (the saucer, not the empty canvas)
-const STARBY_HIT = 0.17; // his hitbox radius, in star-sizes (small, bullet-hell style)
+// His hitbox radius in px (small, bullet-hell style). Fixed, not scaled with him: how hard it is
+// comes from the bullets' size (BULLET_LEN), so a big Starby really is easier.
+const STARBY_HIT = 14;
 const BULLET_HIT = 0.32; // a bullet's hitbox radius, as a share of its smaller side
-const BULLET_MAX = 0.4; // a bullet is never drawn bigger than this many star-sizes (longest side)
+// A bullet's longest side in px, at Starby's smallest size (50) → his biggest (150), in between in
+// proportion. INVERTED on purpose: small Starby = big bullets (harder), big Starby = small ones.
+const BULLET_LEN = [40, 17];
+const SIZE_RANGE = [50, 150]; // Settings → Starby size (settingsStore.js)
 const PEEK_CUT = 0.15; // while peeking, the screen's top edge cuts each alien this far down its art (their eyes show)
 
 // Phases
@@ -85,7 +96,8 @@ const ENTER_FOR = 1.4; // seconds: aliens fly down into their line
 const TAUNT_FOR = 2.2; // seconds of "there he is! get him!"
 const REPLY_FOR = 2.4; // seconds of his comeback (you already control him)
 const FIRE_FOR = 48; // seconds of shooting (the whole event is about a minute)
-const CEASE_MAX = 5; // seconds to let the last bullets clear before the "out of bullets" bit
+const CEASE_MAX = 5; // seconds to let the last bullets clear before the "out of bullets" bit (they're harmless by then)
+const LEFTOVER_WAIT = 4; // seconds the end waits for the last bullets to fly off screen; any left then pop (popBullets)
 const POW_SPEED = 4200; // px/s: how fast they leave when they're out of bullets
 const REWARD = [25, 50]; // starbits for fighting them off
 
@@ -103,9 +115,10 @@ const MAX_FX = 30; // cap on effects at once
 const FOLLOW_RATE = 28; // how tightly he sticks to the cursor (higher = tighter)
 const ATTACH_SPEED = 1600; // px/s max while he first flies over to the cursor
 
-// Black hole (same placeholder as events/blackHole.js)
-const HOLE_ART = '../../../assets/events/moon.png';
-const HOLE_FILTER = 'grayscale(1) brightness(0.18) drop-shadow(0 0 14px rgba(150, 100, 255, 0.95)) drop-shadow(0 0 32px rgba(110, 60, 220, 0.6))';
+// Black hole (same art as events/blackHole.js: two frames, alternating)
+const HOLE_FRAMES = ['../../../assets/events/events-1.png', '../../../assets/events/events-2.png'];
+const HOLE_FRAME = 0.25; // seconds per frame
+const HOLE_ART_SCALE = 1.46; // the swirl fills ~68% of its canvas: draw the PNGs this much bigger
 const HOLE_SIZE = 150; // px
 const HOLE_OPEN = 0.45; // seconds to open / close
 const SPIT_SPEED = 800; // px/s he's spat out at
@@ -185,7 +198,7 @@ let endIt = null;
 let run = null; // everything about the current attack (see start)
 let fx = null; // our own effects player (impact / dust), ../effects.js
 let canvas = null; // aliens + bullets are drawn here, behind him
-let bubble = null; // the aliens' talkbox { tb, plain, hideAt, who }
+let bubble = null; // the aliens' talkbox { box (../actorBubble.js), hideAt, who }
 let holeEl = null;
 let styled = false;
 let fireForOverride = null; // starby.aliens(10)
@@ -231,8 +244,11 @@ function injectStyles() {
       transition: scale ${HOLE_OPEN}s cubic-bezier(0.3, 1.4, 0.5, 1); scale: 0;
     }
     .alien-hole.open { scale: 1; }
-    .alien-hole img { width: 100%; height: 100%; object-fit: contain; filter: ${HOLE_FILTER}; animation: alien-hole-spin 2.4s linear infinite; }
+    .alien-hole .frames { position: absolute; inset: ${(-(HOLE_ART_SCALE - 1) / 2) * 100}%; animation: alien-hole-spin 2.4s linear infinite; }
+    .alien-hole img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    .alien-hole img + img { animation: alien-hole-flip ${HOLE_FRAME * 2}s steps(1) infinite; }
     @keyframes alien-hole-spin { to { rotate: 360deg; } }
+    @keyframes alien-hole-flip { 0% { opacity: 0; } 50% { opacity: 1; } }
   `;
   document.head.appendChild(style);
 }
@@ -494,12 +510,34 @@ function updateBullets(dt, a) {
   }
 }
 
-// A bullet's on-screen size: its size on the alien's canvas, capped at BULLET_MAX star-sizes.
+// A bullet's on-screen size: its longest side from BULLET_LEN (inverted to his size), keeping the art's shape.
 function bulletDims(ctx) {
-  const w = art.bulletFrac.w * run.A;
-  const h = art.bulletFrac.h * run.A;
-  const k = Math.min(1, (BULLET_MAX * ctx.pet.size) / Math.max(w, h));
+  const t = clamp((ctx.pet.size - SIZE_RANGE[0]) / (SIZE_RANGE[1] - SIZE_RANGE[0]), 0, 1);
+  const len = lerp(BULLET_LEN[0], BULLET_LEN[1], t);
+  const { w, h } = art.bulletFrac;
+  const k = len / Math.max(w, h);
   return { w: w * k, h: h * k };
+}
+
+// The bullets still in the air pop where they are (dust + a sparkle) instead of vanishing.
+function popBullets(ctx) {
+  if (!run || !run.bullets.length) return;
+  const { w: bw, h: bh } = bulletDims(ctx);
+  const size = Math.max(bw, bh) * 2.4;
+  for (const b of run.bullets) {
+    if (!fx || fx.count() > MAX_FX + 40) break;
+    fx.play('dust', { x: b.x, y: b.y, size, rotate: rand(0, 360), life: 0.5, every: 0.1, grow: 0.3 });
+    fx.play('starcloud', { x: b.x, y: b.y, size: size * 0.7, rotate: rand(-30, 30), life: 0.55, every: 0.1, drift: { x: 0, y: -size * 0.3 }, grow: -0.2 });
+  }
+  run.bullets.length = 0;
+}
+
+// End the event once the last (harmless) bullets have flown off; after `overBy` ≥ LEFTOVER_WAIT
+// seconds of waiting, the ones still on screen pop instead.
+function finishWhenClear(ctx, result, overBy) {
+  if (run.bullets.length && overBy < LEFTOVER_WAIT) return;
+  popBullets(ctx);
+  finish(result);
 }
 
 // Did a bullet touch him? Returns the bullet or null.
@@ -507,7 +545,7 @@ function bulletHit(ctx) {
   const { pet } = ctx;
   const c = centerOf(pet);
   const { w: bw, h: bh } = bulletDims(ctx);
-  const r = STARBY_HIT * pet.size + BULLET_HIT * Math.min(bw, bh);
+  const r = STARBY_HIT + BULLET_HIT * Math.min(bw, bh);
   for (const b of run.bullets) {
     if ((b.x - c.x) ** 2 + (b.y - c.y) ** 2 <= r * r) return b;
   }
@@ -580,54 +618,43 @@ function hideCanvas() {
 }
 
 // ---- The aliens' talking (the team's talkbox art, tail up, under the alien who talks) ----
+// ../actorBubble.js: the same bubble, sizes and rules as Starby's own. Under the speaker, tail up at
+// them (above them if there's no room under). Near a side edge, the speaking alien drifts in so the
+// tail lands on them (while they're free to: hovering, cheering, searching, scrambling).
 function alienSay(ctx, who, text, seconds) {
-  if (!bubble) {
-    loadTalkbox();
-    const tb = createTalkbox({ fontSize: 14, maxText: 200, padX: 9, padY: 6 });
-    Object.assign(tb.el.style, { position: 'absolute', left: '0', top: '0', pointerEvents: 'none', zIndex: '3' });
-    const plain = document.createElement('div'); // until the talkbox art has loaded
-    Object.assign(plain.style, {
-      position: 'absolute', left: '0', top: '0', maxWidth: '200px', padding: '6px 10px', background: '#fff', color: '#372118',
-      border: '2px solid #372118', borderRadius: '12px', font: "700 14px 'Sour Gummy', 'Segoe UI', sans-serif",
-      textTransform: 'lowercase', pointerEvents: 'none', zIndex: '3', display: 'none',
-    });
-    ctx.stage.appendChild(tb.el);
-    ctx.stage.appendChild(plain);
-    bubble = { tb, plain, hideAt: 0, who: 0, art: false };
-  }
-  bubble.tb.setFlipped(true);
-  bubble.art = bubble.tb.setText(text);
-  bubble.tb.el.style.display = bubble.art ? '' : 'none';
-  bubble.plain.style.display = bubble.art ? 'none' : '';
-  if (!bubble.art) bubble.plain.textContent = text;
+  if (!bubble) bubble = { box: createActorBubble(ctx.stage), hideAt: 0, who: 0 };
+  bubble.box.say(text);
   bubble.who = who;
   bubble.hideAt = run.t + seconds;
   placeBubble(ctx);
 }
 
-function placeBubble(ctx) {
+// The saucer's visible top / bottom inside its A×A box (the art has empty canvas around it).
+const SAUCER_TOP = 0.3;
+const SAUCER_BOTTOM = 0.45;
+const DRIFTS = ['hover', 'cheer', 'search', 'scramble']; // modes where the speaker may drift in from an edge
+
+function placeBubble(ctx, dt = 0) {
   if (!bubble) return;
   const al = run && run.aliens[bubble.who];
   if (!run || run.t >= bubble.hideAt || !al || al.mode === 'gone') {
-    bubble.tb.el.style.display = 'none';
-    bubble.plain.style.display = 'none';
+    bubble.box.hide();
     return;
   }
-  const a = areaOf(ctx);
   const A = run.A;
-  const node = bubble.art ? bubble.tb.el : bubble.plain;
-  const w = bubble.art ? bubble.tb.w : node.offsetWidth || 120;
-  let left = al.x - (bubble.art ? bubble.tb.tailFrac : 0.5) * w;
-  left = Math.max(a.left + 6, Math.min(a.right - 6 - w, left));
-  const top = Math.max(a.top + 4, al.y + A * 0.48);
-  node.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
+  const y = al.y + Math.sin(al.bobT * 2.4) * A * 0.04 - al.hop; // (drawn with the same bob, see draw)
+  const shift = bubble.box.place({ x: al.x, top: y - SAUCER_TOP * A, bottom: y + SAUCER_BOTTOM * A }, areaOf(ctx), 'below');
+  if (shift && dt && DRIFTS.includes(al.mode)) {
+    const step = roomStep(shift, dt);
+    al.x += step;
+    if (al.target) al.target.x += step;
+  }
 }
 
 function hideBubble() {
   if (!bubble) return;
   bubble.hideAt = 0;
-  bubble.tb.el.style.display = 'none';
-  bubble.plain.style.display = 'none';
+  bubble.box.hide();
 }
 
 // Lines said one after another: [[who, text, seconds], ...] starting `at` seconds into the phase.
@@ -650,12 +677,17 @@ function openHole(ctx, at) {
   if (!holeEl) {
     holeEl = document.createElement('div');
     holeEl.className = 'alien-hole';
-    const img = document.createElement('img');
-    img.src = HOLE_ART;
-    img.alt = '';
-    img.draggable = false;
-    img.onerror = () => console.warn(`[alien-attack] missing art: ${HOLE_ART}`);
-    holeEl.appendChild(img);
+    const frames = document.createElement('div');
+    frames.className = 'frames';
+    for (const src of HOLE_FRAMES) {
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = '';
+      img.draggable = false;
+      img.onerror = () => console.warn(`[alien-attack] missing art: ${src}`);
+      frames.appendChild(img);
+    }
+    holeEl.appendChild(frames);
   }
   holeEl.style.left = `${at.x - HOLE_SIZE / 2}px`;
   holeEl.style.top = `${at.y - HOLE_SIZE / 2}px`;
@@ -810,10 +842,8 @@ function phaseFight(ctx, dt, a) {
 
 function phaseCease(ctx, dt, a) {
   followCursor(ctx, dt, a);
-  const hit = bulletHit(ctx); // the last bullets still count
-  if (hit) return gotHit(ctx, hit);
+  // Out of bullets: the ones still flying can't hurt him any more (and keep flying off, see LAST BULLETS).
   if (run.bullets.length === 0 || run.phaseT >= CEASE_MAX) {
-    run.bullets.length = 0;
     setPhase('won');
     ctx.pet.faceOverride = 'dancing';
     run.danceX = ctx.pet.x;
@@ -834,7 +864,7 @@ function dance(ctx, dt) {
   pet.rotation = rotation;
   pet.bob = -bounce * 0.12 * S;
   pet.squash = approach(pet.squash, 1 + 0.06 * Math.cos(2 * Math.PI * beat), dt, 18);
-  pet.x = approach(pet.x, run.danceX + Math.sin((Math.PI * beat) / 2) * S * 0.12, dt, 10);
+  pet.x = approach(pet.x, speechSafeX(ctx, run.danceX) + Math.sin((Math.PI * beat) / 2) * S * 0.12, dt, 10); // (room for his bubble)
 }
 
 function phaseWon(ctx, dt) {
@@ -851,7 +881,7 @@ function phaseWon(ctx, dt) {
     ctx.say(LINES.win(), 2800);
     ctx.log('alien-attack-reward', { starbits: n });
   }
-  if (run.phaseT >= total + 3.4) finish('won');
+  if (run.phaseT >= total + 3.4) finishWhenClear(ctx, 'won', run.phaseT - (total + 3.4));
 }
 
 // Gone, VERY fast: each one shoots off the top with a POW (impact + dust where it was).
@@ -897,10 +927,9 @@ function phaseHit(ctx) {
 
 function phaseDive(ctx, a) {
   const offscreen = run.aliens.every((al) => al.y - run.A / 2 > a.bottom);
-  if ((offscreen && run.bullets.length === 0) || run.phaseT >= 4) {
+  if (offscreen || run.phaseT >= 4) {
     for (const al of run.aliens) al.mode = 'gone';
-    run.bullets.length = 0;
-    setPhase('respawn');
+    setPhase('respawn'); // (bullets still in the air keep flying off: they can't hurt him now)
   }
 }
 
@@ -931,7 +960,7 @@ function phaseRespawn(ctx, a) {
     ctx.say(LINES.back(), 3200);
     closeHole();
   }
-  if (t >= 0.6 + HOLE_OPEN + 0.7) finish('lost');
+  if (t >= 0.6 + HOLE_OPEN + 0.7) finishWhenClear(ctx, 'lost', t - (0.6 + HOLE_OPEN + 0.7));
 }
 
 // The phases where the event holds him (anything else taking him = interrupted).
@@ -1047,7 +1076,7 @@ export default {
     moveAliens(ctx, dt, a, run.A);
     updateBullets(dt, a);
     draw(ctx, a);
-    placeBubble(ctx);
+    placeBubble(ctx, dt);
   },
 
   stop(ctx) {
@@ -1057,6 +1086,7 @@ export default {
     hideBubble();
     hideCanvas();
     closeHole();
+    popBullets(ctx); // interrupted mid-fight: the bullets in the air pop rather than vanish
     clearDuckClip(ctx);
     setVisible(ctx, true);
     petEl.style.pointerEvents = '';

@@ -33,16 +33,16 @@
 // CATEGORIES — each has its own way of starting, so they don't share a timer:
 //   category  events                              starts from                         priority
 //   sky       star-shower, shooting-star,         sky timer, 10–15 min (happenings.js)  14
-//             black-hole
+//             black-hole, asteroids (rare)
 //   games     tag, pong, hide-seek, catch,        dialogue / tray menu / games timer   10 (invite 5)
-//             constellation, starby-says, hoop-shot, memory, shuffle, maze, invite
+//             constellation, starby-says, hoop-shot, memory, shuffle, volleyball, maze, invite
 //             (games.js: every 30s, 30%, 2 min cooldown; hide-seek starts silently;
 //             4 min with no game → he asks no matter what)
 //   friend    friend                              its own timer, every 20–40 min (friend.js) 14
 //   secret    secret                              auto: rolled every min, 10%, 15 min cooldown 6
 //   aliens    alien-attack                        its own timer, every 3.5–4.5 h (alienAttack.js) 14
 //             (never in the dialogue, game menus or invites: random only)
-//   copycat   copycat                             its own timer, every 3 min (copycat.js)    3
+//   copycat   copycat                             its own timer, 8–12 min, 50% (copycat.js)  3
 //   dance     dance                               music playing, 1 min cooldown (dance.js)  2
 //   system    intro (100), shop (20), focus (16), launch / the shop window / the dialogue's
 //             hush (15)                           "I gotta focus" / a call or fullscreen app
@@ -69,10 +69,12 @@ import maze from './maze.js';
 import blackHole from './blackHole.js';
 import friend from './friend.js';
 import secret from './secret.js'; // "psst... wanna hear a secret?" (he leans right up to the screen)
+import volleyball from './volleyball.js'; // keep a beach ball up with him on the taskbar
 import alienAttack from './alienAttack.js'; // rare (~every 4 h): dodge the aliens' bullets, stuck to the cursor
+import asteroids from './asteroids.js'; // rare sky event: your mouse is his shield against asteroids
 import { gamesMenu } from './games.js';
 import { happenings } from './happenings.js';
-import { dialogue } from '../dialogue/dialogue.js';
+import { dialogue, isDialogueOpen } from '../dialogue/dialogue.js';
 
 // invite = Starby asking you to play one of the games (the games timer in games.js starts it).
 // star-shower, shooting-star = sky events, started by the sky timer (happenings.js).
@@ -83,16 +85,19 @@ import { dialogue } from '../dialogue/dialogue.js';
 // dance = its own category: dances while a song plays in Spotify, 1 min apart (dance.js).
 // hush = quiet and still during video calls / fullscreen apps (hush.js); above the games.
 // constellation = a game: he draws a constellation out of starbits, you guess it (constellation.js).
-// copycat = its own category: every 3 min he copies your cursor's movement for 30s (copycat.js).
+// copycat = its own category: now and then (8–12 min, half the time) he copies your cursor from beside it, a moment late,
+//           taunting you; lead him in circles to make him dizzy, or dash in and grab him (copycat.js).
 // starby-says = a game: do what he says only if he says "starby says" first, 15s (starbySays.js).
 // hoop-shot = a game: right-drag slingshot him into a hoop, with gravity, 15s (hoopShot.js).
 // focus = "Sorry, I gotta focus": parked bottom-left, silent, until you click/grab him (focus.js).
 // memory = a chill game: click the starbits in the order they light up, 3 harder sets (memory.js).
 // shuffle = a chill game: he hides behind one of 3 asteroids, they shuffle, you pick (shuffle.js).
-// maze = an action game: drag him through a maze without touching the walls (maze.js).
+// maze = an action game: drag him through a maze without touching the walls (maze.js). Developer window only.
+// volleyball = an action game: touch the beach ball with your mouse to hit it back to him, faster and faster (volleyball.js).
 // black-hole = a sky event: a black hole pulls him in, keep him away from it (blackHole.js).
 // friend = its own category: another Starby visits (meet them or not), every 20–40 min (friend.js).
-export const EVENTS = [intro, tag, pong, invite, starShower, shootingStar, hideSeek, catchGame, shop, dance, hush, constellation, copycat, starbySays, hoopShot, focus, memory, shuffle, maze, blackHole, friend, secret, alienAttack];
+// asteroids = a rare sky event: "ASTEROIDS INCOMING!!", block them with the cursor shield (asteroids.js).
+export const EVENTS = [intro, tag, pong, invite, starShower, shootingStar, hideSeek, catchGame, shop, dance, hush, constellation, copycat, starbySays, hoopShot, focus, memory, shuffle, maze, volleyball, blackHole, friend, secret, alienAttack, asteroids];
 
 // Helpers: not events (they never start or take over), but they get the same init / watch /
 // watchFrame hooks. gamesMenu = the rest between games, requestGame and the games timer (games.js);
@@ -104,6 +109,10 @@ const WITH_HOOKS = [...EVENTS, ...HELPERS];
 
 // Reasons that mean "Starby decided to do this himself" — held while he's drowsy (see start()).
 const DROWSY_HOLD_REASONS = new Set(['random', 'due', 'timer', 'happening', 'music']);
+// Reasons held while his menu is up (the right-click dialogue or an event's question): he's frozen
+// there, and an event taking him over would move him out from under the answer boxes. Their timers
+// try again later. Things YOU start, a call / fullscreen app (hush, focus) and the shop still go.
+const MENU_HOLD_REASONS = new Set([...DROWSY_HOLD_REASONS, 'song']);
 export const isDrowsy = (pet) => pet.mood === 'yawning' || pet.mood === 'sleepy';
 
 export function createEventRunner(ctx) {
@@ -128,6 +137,12 @@ export function createEventRunner(ctx) {
     // own goes (invites, the games timer, copycat, sky events, random dances). Things YOU start
     // (dialogue, menus, DevTools) and a new song ('song' wakes him to dance) still work.
     if (DROWSY_HOLD_REASONS.has(reason) && isDrowsy(ctx.pet)) return false;
+    if (MENU_HOLD_REASONS.has(reason) && isDialogueOpen()) return false; // (see MENU_HOLD_REASONS)
+    // Cheerleader hold: while he's cheering you on (mood 'cheering', behaviors/cheerleader.js),
+    // nothing he'd start on his own goes either (the black hole and other sky events / happenings,
+    // invites, the games timer, random dances, a new song): he's busy with his pom-poms. Their timers
+    // try again later. Things YOU start, a call / fullscreen app and the shop still go.
+    if (MENU_HOLD_REASONS.has(reason) && ctx.pet.mood === 'cheering') return false;
     if (active) {
       if ((active.event.priority || 0) >= (event.priority || 0)) return false;
       finish('interrupted');

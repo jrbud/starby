@@ -27,8 +27,10 @@
 // Starts like the other games: his invite ("wanna play asteroid shuffle?", ./invite.js via the games
 // timer), the dialogue's Chill games, the tray menu ("Play asteroid shuffle"), starby.startEvent('shuffle').
 // Shares the rest between games (./games.js). Owns the star via pet.mode = 'shuffle'.
-// ART: there's no asteroid art yet, so the asteroids are a PLACEHOLDER: the team's moon PNG
-// (assets/events/moon.png). Swap ASTEROID_ART when asteroid art exists. Nothing is drawn by code.
+// ART: the asteroids are the team's rock (assets/accessories/buddies-3.png, the same rock as the
+// asteroids event). The rock sits in the bottom-left of a 2048×2048 canvas, so only that part is shown
+// (ASTEROID_CROP, CSS object-view-box). If the art is redrawn somewhere else on its canvas, re-measure
+// ASTEROID_CROP. Nothing is drawn by code.
 import { rand, startJump, cancelJump, isJumping, updateJump } from '../behaviors/motion.js';
 import { requestMood } from '../behaviors/mood.js';
 import { burstStarbits } from '../behaviors/starbits.js';
@@ -36,7 +38,10 @@ import { TICK_SECONDS } from '../core/clock.js';
 import { readyToPlay, markPlayed } from './games.js';
 
 // ---- Tuning ----
-const ASTEROID_ART = '../../../assets/events/moon.png'; // PLACEHOLDER asteroid; relative to src/renderer/pet/index.html
+const ASTEROID_ART = '../../../assets/accessories/buddies-3.png'; // relative to src/renderer/pet/index.html
+// Where the rock is on its 2048px canvas, measured from the PNG: x 112–860, y 1233–1925 (+ a few px of
+// margin so the outline isn't clipped). As insets: top right bottom left.
+const ASTEROID_CROP = 'inset(1225px 1180px 115px 104px)';
 const SIZE = 120; // px: each asteroid (big enough to fully hide him)
 const SPACING = 190; // px between the asteroids' centers
 const HOVER = 110; // px above its spot an asteroid waits before dropping
@@ -95,9 +100,14 @@ function injectStyles() {
   style.textContent = `
     .shuffle-rock {
       position: absolute; left: 0; top: 0; width: ${SIZE}px; height: ${SIZE}px; object-fit: contain;
+      object-view-box: ${ASTEROID_CROP};
       will-change: transform; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35));
     }
     .shuffle-rock.pickable { cursor: pointer; } /* (no hover glow: it shouldn't hint at anything) */
+    /* He's under an asteroid: him and everything of his (all drawn before #pet) is hidden (setInvisible). */
+    /* (…and everything inside them: a child set to visibility: visible would show through a hidden parent.) */
+    #stage.${HIDE_CLASS} > #pet, #stage.${HIDE_CLASS} > #pet *,
+    #stage.${HIDE_CLASS} > :has(~ #pet), #stage.${HIDE_CLASS} > :has(~ #pet) * { visibility: hidden !important; }
     /* The "pick one" popup: the chat theme (purple button art as a border-image, Sour Gummy, yellow). */
     .shuffle-prompt {
       position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); max-width: 320px;
@@ -174,19 +184,21 @@ function hush(ctx, on) {
   if (!on && hushedByUs) { pet.hushed = false; hushedByUs = false; }
 }
 
-// Invisible while he's under an asteroid, so nothing of him gives away which one: not his body,
-// not worn props poking out around the asteroid, not floating props (balloon, UFO, star trail:
-// their own `.floater` elements beside #pet, see ../floaters.js). `visibility` rather than
-// opacity, since floaters.js rewrites the trail's opacity every frame. Called every frame while
-// hidden, so a floater added mid-game is hidden too.
+// Invisible while he's under an asteroid, so NOTHING of him gives away which one. Not just his body
+// (#pet, with worn props like the lollipop drawn in it): everything of his lives in the stage right
+// BEFORE #pet, so it's drawn behind him: floating buddies (UFO, balloon + its string, ../floaters.js),
+// the trails that leave copies of him behind as he moves (../behaviors/trail.js, ribbon.js), effects.
+// He moves with his asteroid while they shuffle, so a trail would draw his path right behind it.
+// One stage class hides #pet and every element before it (CSS :has(~ #pet)), with !important so no
+// inline style brings anything back, and it covers props added later without listing them here.
+// The game's own asteroids and box, and starbits, are added AFTER #pet, so they stay visible.
+const HIDE_CLASS = 'shuffle-hidden';
 let invisible = false;
 function setInvisible(ctx, on) {
-  if (!on && !invisible) return;
+  if (on === invisible) return;
   invisible = on;
-  const v = on ? 'hidden' : '';
-  ctx.petEl.style.visibility = v;
+  ctx.stage.classList.toggle(HIDE_CLASS, on);
   ctx.petEl.style.pointerEvents = on ? 'none' : ''; // can't be grabbed/hovered to find him
-  for (const el of ctx.stage.querySelectorAll('.floater')) el.style.visibility = v;
 }
 
 function setPickable(on) {

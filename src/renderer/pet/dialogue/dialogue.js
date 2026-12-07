@@ -61,6 +61,7 @@ import { burstStarbits } from '../behaviors/starbits.js';
 import { tellChatSecret } from '../events/secret.js';
 import { TICK_SECONDS } from '../core/clock.js';
 import { createTalkbox, loadTalkbox, talkboxReady, takeSpeech, releaseSpeech, onSpeechBubbleShown } from '../talkbox.js';
+import { SPEECH_SIZE } from '../bubble.js';
 import { sfx } from '../../shared/sfx.js';
 import { menuScale, chatScale, fontScale } from '../uiScale.js';
 import { fillName } from '../userName.js';
@@ -96,8 +97,11 @@ const BOIL_GRAIN = 0.04; // noise frequency: lower = broader, gentler waves
 // The button art (1871×687) has ~55px of empty margin, then the hand-drawn border, then the flat
 // fill from ~120px in: slice there, so the edges keep their look and the fill stretches.
 const SLICE = 120;
-const TALK_FONT = 21; // px, his line in the dialogue
-const TALK_MAX = 280; // px: his line wraps past this
+// His line in the dialogue: the SAME text size, wrap width and padding as his left-click speech
+// bubble (../bubble.js SPEECH_SIZE), so both look equally big. (Was 21px / 280px / 16×9 padding,
+// bigger than the speech bubble.) Both are then scaled by Chat size + Font size.
+const TALK_FONT = SPEECH_SIZE.fontSize; // px
+const TALK_MAX = SPEECH_SIZE.maxText; // px: his line wraps past this
 // Chat stage directions (tree.js `spin`, `more`, answer-less nodes):
 const SPIN_TURN_S = 0.32; // seconds per quick spin (2 spins = 0.64s...)
 const SPIN_LEAD_S = 0.35; // his line shows this long before he starts spinning
@@ -406,7 +410,7 @@ function makeSay() {
   const base = { w: 0, h: 0, slot: { x: 0, y: 0 }, from: { x: 0, y: 0 }, kind: 'wait', start: 0, dur: 0, tailFrac: 0.5 };
   if (talkboxReady()) {
     const fs = fontScale(); // Font size setting: bigger text, wraps proportionally wider
-    const tb = createTalkbox({ fontSize: TALK_FONT * fs, maxText: TALK_MAX * fs, padX: 16, padY: 9, className: 'dlg-slot' }); // not a button: clicking it = clicking away
+    const tb = createTalkbox({ fontSize: TALK_FONT * fs, maxText: TALK_MAX * fs, padX: SPEECH_SIZE.padX, padY: SPEECH_SIZE.padY, className: 'dlg-slot' }); // not a button: clicking it = clicking away
     root.appendChild(tb.el);
     return { ...base, el: tb.el, tb, talk: true };
   }
@@ -751,7 +755,7 @@ function runAction(ctx, action) {
 }
 
 // ---- Drawing ----
-function draw(b, anchor, now) {
+function draw(b, anchor, now, area) {
   const st = stateOf(b, now);
   // Scaled around its transform-origin (answers: middle; his line: the tail, so it pops from there).
   // At its UI scale u its middle must land on anchor + (st.x, st.y): translate by that, minus the
@@ -761,8 +765,22 @@ function draw(b, anchor, now) {
   const bh = b.bh ?? b.h;
   const ox = (b === say ? say.tailFrac : 0.5) * bw;
   const oy = (b === say ? 1 : 0.5) * bh;
-  const tx = anchor.x + st.x - ox - u * (bw / 2 - ox);
-  const ty = anchor.y + st.y - oy - u * (bh / 2 - oy);
+  let tx = anchor.x + st.x - ox - u * (bw / 2 - ox);
+  let ty = anchor.y + st.y - oy - u * (bh / 2 - oy);
+  // Never past the screen's edge, not even for a frame: the burst overshoots its spot (easeOutBack)
+  // and his line pops a little bigger than it ends up, so a box resting near an edge would poke past
+  // it mid-animation. Its real on-screen box is translate + origin × (1 − scale): keep that inside.
+  if (area) {
+    const k = st.s * u;
+    const keep = (t, o, size, lo, hi) => {
+      const from = t + o * (1 - k);
+      const len = size * k;
+      if (len > hi - lo) return t; // (bigger than the screen: nothing to do)
+      return t + Math.max(0, lo - from) - Math.max(0, from + len - hi);
+    };
+    tx = keep(tx, ox, bw, area.left + 1, area.right - 1);
+    ty = keep(ty, oy, bh, area.top + 1, area.bottom - 1);
+  }
   b.el.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${(st.s * u).toFixed(3)})`;
   b.el.style.opacity = st.o.toFixed(3);
   // Clickable once it's (nearly) in place; never while flying back in.
@@ -808,6 +826,10 @@ function replaceLine(ctx, text, pop) {
   boxes = all;
   if (pop && say.kind === 'shown') setKind(say, 'in', performance.now(), SAY_MS, { from: { ...say.slot } });
 }
+
+/** True while his menu is up (the player's right-click dialogue or an event's question). He's held
+ *  still then, so things he'd do on his own (an event starting, the daily gift) wait until it closes. */
+export const isDialogueOpen = () => Boolean(open);
 
 /** Close whatever is open (the player's dialogue or an event menu), e.g. when the app quits. */
 export function closeDialogue(ctx) {
@@ -889,17 +911,32 @@ export const dialogue = {
       }
       pet.x = spot.x;
       pet.y = spot.y;
+    } else if (open && ext && pet.freeze) {
+      // Already open, and his line just changed (an event's setMenuLine / a new line replacing his):
+      // a longer line can make the layout reach past an edge. The boxes are drawn where everything
+      // fits (fitCenter below), so slide him there too: he stays in the middle of his answers and
+      // the bubble's tail stays on him.
+      const c = centerOf(pet);
+      const fit = fitCenter(ctx, c);
+      if (Math.hypot(fit.x - c.x, fit.y - c.y) > 0.5) {
+        const k = Math.min(1, (dt || 0.016) * ROOM_SPEED);
+        pet.freeze.x += (fit.x - c.x) * k;
+        pet.freeze.y += (fit.y - c.y) * k;
+        pet.x = pet.freeze.x;
+        pet.y = pet.freeze.y;
+      }
     }
     playStage(ctx, now);
     playSpin(ctx, now, dt);
     const c = centerOf(pet);
     const anchor = ext ? fitCenter(ctx, c) : c;
+    const area = ctx.area();
     boxes = boxes.filter((b) => {
-      if (!draw(b, anchor, now)) return true;
+      if (!draw(b, anchor, now, area)) return true;
       b.el.remove();
       return false;
     });
-    if (say && draw(say, anchor, now)) {
+    if (say && draw(say, anchor, now, area)) {
       if (say.tb) say.tb.remove(); else say.el.remove();
       say = null;
     }

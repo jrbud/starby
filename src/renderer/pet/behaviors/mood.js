@@ -535,6 +535,7 @@ const STARBY_WINS = {
   'hide-seek': ['star-won'], // you didn't find him
   'starby-says': ['lost'], // you fell for it / were too slow
   catch: ['out'], // you missed him too many times
+  volleyball: ['missed'], // the ball landed on your side
 };
 
 let lastX = null;
@@ -572,10 +573,17 @@ function trackMovement(ctx, dt) {
   moveVX = walking ? moveVX + (vx - moveVX) * Math.min(1, dt * 10) : 0;
 }
 
+// Moods whose own face stays on while he's being carried (every mood except happy / playful; mad
+// can't be carried, sleepy is handled before this).
+const HELD_KEEPS_FACE = new Set(['dizzy', 'yawning', 'sad', 'cheering', 'mad']);
+
 function faceFor(ctx) {
   const { pet } = ctx;
   if (pet.mood === 'sleepy') return 'sleepy';
-  if (pet.mode === 'drag') return 'dragged';
+  // Held by the player: his face shows how he FEELS (dizzy, sad, drowsy, cheering keep their own
+  // face while you carry him). Only happy and playful use the carried face ('dragged'). (Mad can't
+  // be picked up at all: he swats your hand away, drag.js.)
+  if (pet.mode === 'drag') return HELD_KEEPS_FACE.has(pet.mood) ? pet.mood : 'dragged';
   // An event can ask for a specific face for a moment (e.g. catch: 'left' while he walks back).
   if (pet.faceOverride) return pet.faceOverride;
   if (pet.mood === 'dizzy' || pet.mood === 'yawning' || pet.mood === 'mad' || pet.mood === 'sad') return pet.mood;
