@@ -76,14 +76,18 @@ body.menu-window .shop-title {
 .wallet {
   /* In the title band, just left of the close X (../shared/menuFrame.css .close-button: fixed,
      top 6.6%, right 7.5%, 40×36). Plain text, no box: centered on the X's middle (its top + 18px),
-     in the same units, so they line up at any window/UI size; no-drag so its tooltip works. */
+     in the same units, so they line up at any window/UI size.
+     Not clickable: it's part of the window's drag area, so grabbing your starbit total drags the
+     shop like the rest of the title band. (Windows handles the mouse there, so no hover tooltip.) */
   position: fixed;
   top: calc(6.6% + 18px);
   right: calc(7.5% + 40px + 50px); /* a bit left of the X */
   transform: translateY(-50%);
   line-height: 1;
   z-index: 3;
-  -webkit-app-region: no-drag;
+  -webkit-app-region: drag;
+  pointer-events: none;
+  user-select: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
