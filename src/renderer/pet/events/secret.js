@@ -59,13 +59,14 @@ const CLOSE_FACES = ['happy', 'talking', 'glistening', 'spittle'];
 const SECRETS = lineBag([
   "space is lonely and cold, i like your screen better.",
   "the universe ends sooner than you think... be yourself!",
+  "the universe is over 90 billion light-years long, and we still met! i'm grateful for that.",
   "there's actually an outer space to space... yeah that's infinte...",
   "i don't know every constellation. i make some up and hope you don't notice.",
   "the sun has a huge ego. i mean i get it but c\'mon.",
   "you're my favorite human. i've met so many humans. still you.",
+  "you're my best friend ever! did you know that?",
   'i talk to your desktop icons at night... recycle bin is a great listener.',
   'i cried at a sunset once. a star. crying at a star. so stupid, embarrassing.',
-  'i tried to eat a starbit once. tried...',
   "my real name is about 400 syllables long. i like starby way better.",
 ]);
 
