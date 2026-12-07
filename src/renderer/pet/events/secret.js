@@ -76,7 +76,7 @@ const LINES = {
   ignored: lineBag(['...nevermind then', 'maybe some other time!']),
   lean: lineBag(['psst... come closer...', "okay... don't laugh...", "promise you won't tell?"]),
   after: lineBag(['...that stays between us!', 'okay, forget i said that', 'hehe...', "don't tell anyone, okay?"]),
-  gotcha: lineBag(['hehehe, gotcha!', 'blehhhhhh!', "you fell for it fool!"]),
+  gotcha: lineBag(['hehehe, gotcha!', 'blehhhhhh!', "you fell for it!"]),
 };
 
 const easeInOut = (u) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, u)));

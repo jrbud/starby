@@ -76,14 +76,18 @@ body.menu-window .shop-title {
 .wallet {
   /* In the title band, just left of the close X (../shared/menuFrame.css .close-button: fixed,
      top 6.6%, right 7.5%, 40×36). Plain text, no box: centered on the X's middle (its top + 18px),
-     in the same units, so they line up at any window/UI size; no-drag so its tooltip works. */
+     in the same units, so they line up at any window/UI size.
+     Not clickable: it's part of the window's drag area, so grabbing your starbit total drags the
+     shop like the rest of the title band. (Windows handles the mouse there, so no hover tooltip.) */
   position: fixed;
   top: calc(6.6% + 18px);
   right: calc(7.5% + 40px + 50px); /* a bit left of the X */
   transform: translateY(-50%);
   line-height: 1;
   z-index: 3;
-  -webkit-app-region: no-drag;
+  -webkit-app-region: drag;
+  pointer-events: none;
+  user-select: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -146,7 +150,10 @@ body.menu-window .price {
    underline). Its 30px top margin plus the button's 4px keeps the old
    gap below the display box: room for a big Starby (see .display-box). One line high even when
    empty, so the button never moves. */
+/* The clicked item's name (above Buy / Equip): yellow with the heavy dark outline, like the
+   category titles (the #title-outline filter in index.html). */
 .selected-name {
+  filter: url(#title-outline);
   width: 220px;
   min-height: 1.15em;
   margin: calc(30px - 28px * (var(--font-scale, 1) - 1)) 0 0; /* less at big Font sizes (see .display-box) */
@@ -304,14 +311,19 @@ body.menu-window .price {
 .back-button:focus-visible {
   background-image: url('../../../assets/shop-small/menuIcons/button-tan-hover.png');
 }
-/* The category name: plain yellow text (no bold, outline or underline). */
+/* The category name: yellow text with the heavy dark outline (the #title-outline filter in
+   index.html). Always ONE line: never broken mid-word ("Buddie / s"); a name too long for the space
+   beside Back at a big Font size is shrunk just enough to fit (shop.js fitTitle). */
 .category-title {
   margin: 0;
   min-width: 0;
+  flex: 1;
   color: var(--yellow);
   font-size: calc(26px * var(--font-scale, 1));
   line-height: 1.1;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: visible;
+  filter: url(#title-outline);
 }
 
 .item-grid {

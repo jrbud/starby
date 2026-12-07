@@ -25,8 +25,27 @@
     <div class="space" aria-hidden="true"><div id="space-image" class="space-image"></div></div>
     <div class="frame-art" aria-hidden="true"></div>
     <div class="menu-drag"></div>
+    <!-- Heavy dark outline for the yellow titles: each category page's title and the selected
+         item's name (shop.css .category-title, .selected-name). Grows a smooth halo out of the
+         text's own shape and puts the text back on top: blur the shape, then cut the blur off
+         sharply (the steep slope) a few px out, so the edge follows every curve. Thicker outline:
+         raise stdDeviation (much past ~3.5 the insides of letters start filling in). -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <filter id="title-outline" x="-15%" y="-35%" width="130%" height="170%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="blur" />
+        <feComponentTransfer in="blur" result="grown">
+          <feFuncA type="linear" slope="30" intercept="-2" />
+        </feComponentTransfer>
+        <feFlood flood-color="#2b2236" />
+        <feComposite in2="grown" operator="in" result="halo" />
+        <feMerge>
+          <feMergeNode in="halo" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+    </svg>
     <!-- Your starbits, in the title band next to the close button (shop.css .wallet). -->
-    <div class="wallet" title="Your starbits">
+    <div class="wallet" aria-label="Your starbits">
       <img class="starbit-icon" src="../../../assets/shop-small/starbits/cluster.png" alt="" />
       <span id="balance">0</span>
     </div>
