@@ -70,7 +70,7 @@ const UNLOCK_LONG = 30 * 60; // ...and as "gone ages"
 
 // Internet: only react if it stays down a few seconds (Wi-Fi blips are normal).
 const NET = lineBags({
-  offline: ['uh oh, the internet left :(', 'wifi went bye-bye...', 'no internet? more time for me!'],
+  offline: ['uh oh, the internet left :(', 'who turned off the wi-fi?', 'no internet? more time for me!'],
   online: ["internet's back!", 'wifi returned ✦', 'reconnected! phew'],
 });
 const OFFLINE_AFTER = 3; // seconds offline before he says anything
@@ -129,7 +129,7 @@ const APP_SPECIFIC = lineBags({
   powerpoint: ['making slides? add a star, trust me', 'ooh, a presentation!'],
   onenote: ['taking notes? write one about me'],
   outlook: ['emails... good luck in there', 'inbox zero? i believe in you'],
-  taskmanager: ['task manager? is everything okay in there?', "checking on your computer? i'm doing great, thanks"],
+  taskmanager: ['task manager? is everything okay in there?', "checking on your computer?"],
   calculator: ['doing math? i can count to infinity. twice.', 'calculator! what are we figuring out?'],
   paint: ['ooh, art time! draw me?', 'paint! make it sparkly'],
   photoshop: ['photoshop! make me look extra shiny', 'ooh, editing pics?'],
