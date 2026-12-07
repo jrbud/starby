@@ -55,7 +55,7 @@ const CLIPBOARD = lineBags({
   code: ["ooh, code! nerd~", "copying code? i won't tell", 'beep boop, code detected'],
   image: ['ooh, a picture!', 'copied a pic? lemme see~', 'nice image ✦'],
   files: ['moving files around?', 'ooh, file shuffle', 'copy-paste files, very organized'],
-  long: ["that's a lot of words", 'whoa, a whole essay', 'big copy energy'],
+  long: ["that's a lot of words", 'whoa, a whole essay', 'what are you doing with all those words?'],
   text: ['copied something!', 'copy that ✦', 'ctrl+c, nice'],
 });
 

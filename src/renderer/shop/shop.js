@@ -79,6 +79,22 @@ const LINES = {
 // or affordable; when you're short he says how many starbits are missing instead), `bought` when
 // you buy it. Items without an entry use the general LINES above. Lowercase, no emojis, ≤120 chars.
 const ITEM_LINES = {
+  tophat: {
+    tryOn: ['how stylish!', 'i look so fancy!', 'i feel magical in this'],
+    bought: ['i love it! thank you!', 'ta-da!', 'i\'m gonna look so great!'],
+  },
+  propeller: {
+    tryOn: ['this reminds me of when i was a baby star', 'i feel so joyful!', 'this makes me want a lollipop really bad', 'this makes me happy :)'],
+    bought: ['yay!!! thank you!', 'i\'ll try not to fly away!', 'thank you thank you!'],
+  },
+  bow: {
+    tryOn: ['i look so pretty!', 'i\'m the cutest star ever', 'so cute!'],
+    bought: ['i love it!', 'yay :3', 'now i\'m the cutest star ever! thank you!'],
+  },
+  halo: {
+    tryOn: ['i feel so graceful', 'i\'ll bless your desktop', 'how angelic!', 'it kinda reminds me of saturn'],
+    bought: ['so cute! thank you!', 'i\'ve always wanted one of these, thanks!'],
+  },
   antenna: {
     tryOn: ['beep boop. i can hear space now', 'the aliens will think i\'m one of them', 'take me to your leader... oh wait, that\'s me'],
     bought: ['beep boop! thank you!', 'my antennae! i can hear the stars humming'],
