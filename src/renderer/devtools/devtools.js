@@ -60,6 +60,7 @@ const SECTIONS = [
     ['Secret: spit-laugh', starby('secret', 'spit')],
     ['Alien attack', starby('aliens')],
     ['Alien attack (10s of shooting)', starby('aliens', 10)],
+    ['Block the asteroids (asks first)', starby('asteroids')], // events/asteroids.js
     ['Copycat', [stop, event('copycat')]],
     ['Dance', [stop, event('dance')]],
     ['Open dialogue box', starby('dialogue')],
@@ -76,6 +77,9 @@ const SECTIONS = [
   ]],
   ['Mood', [
     ...MOODS.map((m) => [m, starby('setMood', m)]),
+    // The 'cheering' mood, started the way it really starts (his line, hop and cheers for a while):
+    // behaviors/cheerleader.js. Only from happy / playful.
+    ['Cheerleader', starby('cheer')],
     ['Get sleepy (walk to nap)', starby('getSleepy')],
     ['Show mood label', starby('showMood', true)],
     ['Hide mood label', starby('showMood', false)],

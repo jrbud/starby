@@ -1,8 +1,9 @@
 // Tray icon (the Windows notification area, "hidden icons" ^ next to the clock).
 // Right-clicking it shows a short menu: Settings, Shop, Info (the welcome window again),
 // Hide/Show Starby, Find Starby, Start with Windows, Quit.
-// (Right-clicking Starby himself opens his dialogue box instead: src/renderer/pet/dialogue/. Games,
-// Admin Settings and the dev helpers are in the Developer window: windows/devToolsWindow.js.)
+// (Right-clicking Starby himself opens his dialogue box instead: src/renderer/pet/dialogue/.)
+// NO Developer / Admin Settings entry here: that window (windows/devToolsWindow.js) only opens from
+// Starby's hidden developer menu (3 Shift+right-clicks on him, dialogue.js) → "Admin settings".
 //
 // ICON: uses the team's existing Starby art (assets/sprite/sunny/idle-1.png), shrunk at runtime.
 // A dedicated small tray icon drawn by the team would read better at 16px; swap TRAY_ICON when
@@ -17,7 +18,6 @@ const { openSettingsWindow } = require('./windows/settingsWindow');
 const { openWelcomeWindow } = require('./windows/welcomeWindow');
 const { bringToFront } = require('./windows/bringToFront');
 const { getPetWindow } = require('./windows/petWindow');
-const { openDevToolsWindow } = require('./windows/devToolsWindow');
 const startup = require('./startup');
 
 const TRAY_ICON = path.join(__dirname, '..', '..', 'assets', 'sprite', 'sunny', 'idle-1.png');
@@ -85,8 +85,6 @@ function buildPetMenu() {
       enabled: runAtStartup.available,
       click: (item) => startup.set(item.checked),
     },
-    { type: 'separator' },
-    { label: 'Developer…', click: () => openDevToolsWindow() }, // all debug buttons, in their own window
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() }, // he still says goodbye first (goodbye.js)
   ]);
