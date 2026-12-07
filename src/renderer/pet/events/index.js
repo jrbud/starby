@@ -138,6 +138,11 @@ export function createEventRunner(ctx) {
     // (dialogue, menus, DevTools) and a new song ('song' wakes him to dance) still work.
     if (DROWSY_HOLD_REASONS.has(reason) && isDrowsy(ctx.pet)) return false;
     if (MENU_HOLD_REASONS.has(reason) && isDialogueOpen()) return false; // (see MENU_HOLD_REASONS)
+    // Cheerleader hold: while he's cheering you on (mood 'cheering', behaviors/cheerleader.js),
+    // nothing he'd start on his own goes either (the black hole and other sky events / happenings,
+    // invites, the games timer, random dances, a new song): he's busy with his pom-poms. Their timers
+    // try again later. Things YOU start, a call / fullscreen app and the shop still go.
+    if (MENU_HOLD_REASONS.has(reason) && ctx.pet.mood === 'cheering') return false;
     if (active) {
       if ((active.event.priority || 0) >= (event.priority || 0)) return false;
       finish('interrupted');

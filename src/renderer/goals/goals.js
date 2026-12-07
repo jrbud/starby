@@ -53,10 +53,10 @@ function markdownToHtml(md) {
     const bullet = !check && line.match(/^- (.*)$/);
     if (check) {
       if (list !== 'checklist') { closeList(); html += '<ul class="checklist">'; list = 'checklist'; }
-      html += `<li${check[1] !== ' ' ? ' data-checked="true"' : ''}>${inlineToHtml(check[2])}</li>`;
+      html += `<li data-kind="checkbox"${check[1] !== ' ' ? ' data-checked="true"' : ''}>${inlineToHtml(check[2])}</li>`;
     } else if (bullet) {
       if (list !== 'bullets') { closeList(); html += '<ul>'; list = 'bullets'; }
-      html += `<li>${inlineToHtml(bullet[1])}</li>`;
+      html += `<li data-kind="bullet">${inlineToHtml(bullet[1])}</li>`;
     } else {
       closeList();
       html += `<div>${line ? inlineToHtml(line) : '<br>'}</div>`;
@@ -233,7 +233,10 @@ function retypeItems(items, checklist) {
       if (k >= first && k <= last) mid.appendChild(li);
       else if (k > last) after.appendChild(li);
     });
-    if (!checklist) mid.querySelectorAll('li').forEach((li) => li.removeAttribute('data-checked'));
+    mid.querySelectorAll('li').forEach((li) => {
+      li.dataset.kind = checklist ? 'checkbox' : 'bullet';
+      if (!checklist) li.removeAttribute('data-checked');
+    });
     for (const list of [ul, after]) if (!list.children.length) list.remove();
   }
   restoreSelection(saved);
@@ -255,7 +258,7 @@ function toggleList(kind) {
     if (items.length && !items.every(isType)) retypeItems(items, wantChecklist);
   }
   // A list turned back into lines can leave a stray attribute on the new <div>s.
-  editor.querySelectorAll(':scope > div[data-checked]').forEach((d) => d.removeAttribute('data-checked'));
+  editor.querySelectorAll('div[data-checked], div[data-kind]').forEach((d) => { d.removeAttribute('data-checked'); d.removeAttribute('data-kind'); });
   changed();
 }
 
@@ -368,8 +371,46 @@ function tidy() {
 }
 
 // ---------------------------------------------------------------- editing
+// ---------------------------------------------------------------- list types
+// Each item remembers its OWN type (data-kind: 'bullet' | 'checkbox'), because the list around it
+// can't be trusted: when Chromium joins two lists (Backspace at the start of the first item of a
+// list, deleting the line between two lists, pasting next to a list...) it keeps ONE list's type
+// for all of them. Bullets, Enter, checkbox button on the new line, Backspace turned all the bullets
+// above into checkboxes. So after every edit, each list is split into runs of items of the same type,
+// and each run gets the matching list type. New items the browser makes (Enter) copy the item they
+// came from; items with no type yet (a brand-new list) take their list's.
+function normalizeLists() {
+  let moved = false;
+  const saved = saveSelection();
+  for (const ul of [...editor.querySelectorAll('ul')]) {
+    const items = [...ul.children].filter((c) => c.tagName === 'LI');
+    if (!items.length) continue;
+    const runs = [];
+    for (const li of items) {
+      const kind = li.dataset.kind || (ul.classList.contains('checklist') ? 'checkbox' : 'bullet');
+      if (li.dataset.kind !== kind) li.dataset.kind = kind;
+      if (kind === 'bullet' && li.hasAttribute('data-checked')) li.removeAttribute('data-checked');
+      if (!runs.length || runs[runs.length - 1].kind !== kind) runs.push({ kind, items: [] });
+      runs[runs.length - 1].items.push(li);
+    }
+    ul.classList.toggle('checklist', runs[0].kind === 'checkbox');
+    if (!ul.className) ul.removeAttribute('class');
+    let after = ul;
+    for (const run of runs.slice(1)) {
+      const list = document.createElement('ul');
+      if (run.kind === 'checkbox') list.className = 'checklist';
+      after.after(list);
+      for (const li of run.items) list.appendChild(li);
+      after = list;
+      moved = true;
+    }
+  }
+  if (moved) restoreSelection(saved);
+}
+
 function changed() {
   tidy();
+  normalizeLists();
   // An item emptied out (its text cut / deleted) starts over unticked.
   for (const li of editor.querySelectorAll('li[data-checked]')) {
     if (!li.textContent.trim()) li.removeAttribute('data-checked');
@@ -385,6 +426,44 @@ editor.addEventListener('keydown', (e) => {
   if (!cmd) return;
   e.preventDefault();
   document.execCommand(cmd);
+  changed();
+  updateToolbar();
+});
+
+// Backspace at the very start of a list's FIRST item, right under another list (e.g. a checkbox
+// line just below some bullets): Chromium's own Backspace there joins the two lists into one (and
+// just moves the cursor up), which also gave every item the same type. Do what Backspace does
+// between plain lines instead: an empty item goes away, and an item with text joins onto the end
+// of the item above (which keeps its own type). The cursor ends up where the two meet.
+editor.addEventListener('keydown', (e) => {
+  if (e.key !== 'Backspace' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const sel = window.getSelection();
+  if (!sel.rangeCount || !sel.isCollapsed) return;
+  let n = sel.anchorNode;
+  if (n.nodeType === Node.TEXT_NODE) n = n.parentNode;
+  const li = n.closest?.('li');
+  const ul = li?.parentElement;
+  if (!li || !editor.contains(li) || ul.firstElementChild !== li) return;
+  const above = ul.previousElementSibling;
+  if (above?.tagName !== 'UL' || !above.lastElementChild) return;
+  const before = document.createRange();
+  before.setStart(li, 0);
+  before.setEnd(sel.anchorNode, sel.anchorOffset);
+  if (before.toString().length) return; // not at the start of the item
+  e.preventDefault();
+  const target = above.lastElementChild;
+  // Drop the empty-line placeholders (<br>) on both sides of the join.
+  if (target.lastChild?.nodeName === 'BR') target.lastChild.remove();
+  const at = target.childNodes.length;
+  for (const child of [...li.childNodes]) if (child.nodeName !== 'BR' || li.textContent.trim()) target.appendChild(child);
+  li.remove();
+  if (!ul.children.length) ul.remove();
+  if (!target.firstChild) target.appendChild(document.createElement('br'));
+  const range = document.createRange();
+  range.setStart(target, Math.min(at, target.childNodes.length));
+  range.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(range);
   changed();
   updateToolbar();
 });
@@ -481,7 +560,9 @@ function cleanHtml(source) {
         if (n.classList.contains('checklist') || box) el.className = 'checklist';
       }
       if (tag === 'li') {
+        const inChecklist = n.parentElement?.classList?.contains('checklist') || n.dataset.kind === 'checkbox';
         const box = n.querySelector(':scope > input[type="checkbox"]');
+        el.dataset.kind = inChecklist || box ? 'checkbox' : 'bullet';
         if (n.dataset.checked === 'true' || box?.checked || box?.hasAttribute('checked')) el.dataset.checked = 'true';
       }
       let target = el || into;
@@ -575,6 +656,7 @@ document.getElementById('close').addEventListener('click', () => {
   const md = (await api.loadGoals?.().catch(() => '')) || '';
   editor.innerHTML = markdownToHtml(md.replace(/\n$/, ''));
   tidy();
+  normalizeLists();
   editor.classList.toggle('is-empty', !md.trim());
   editor.focus();
   // Cursor at the end of the text.

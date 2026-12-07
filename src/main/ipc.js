@@ -5,7 +5,7 @@ const store = require('./store');
 const { SHOP_ITEMS, getItem } = require('../shared/shopCatalog');
 const { openShopWindow, setDisplayRect, petSay, setPreview, setPreviewColor, minimizeShop, closeShop } = require('./windows/shopWindow');
 const { openSettingsWindow } = require('./windows/settingsWindow');
-const { openTimerWindow, minimizeTimer, closeTimer } = require('./windows/timerWindow');
+const { openTimerWindow, minimizeTimer, closeTimer, timerAlarmOn, timerAlarmOff } = require('./windows/timerWindow');
 const { openGoalsWindow, minimizeGoals, closeGoals, loadGoals, saveGoals } = require('./windows/goalsWindow');
 const settingsStore = require('./settingsStore');
 const { openDevToolsWindow, handleDevCommand } = require('./windows/devToolsWindow');
@@ -130,9 +130,13 @@ function registerIpc() {
 
   // Time's up: tell the pet, so Starby says something (renderer/pet/events/focus.js).
   ipcMain.on('timer:ended', () => {
+    timerAlarmOn(); // the timer window comes to the front (restored if minimized), above the shop
     const pet = getPetWindow();
     if (pet && !pet.isDestroyed()) pet.webContents.send('pet:command', { type: 'timer-ended' });
   });
+
+  // The alarm was stopped (Stop / rewind): the timer goes back below the shop.
+  ipcMain.on('timer:alarm-off', () => timerAlarmOff());
 
   // ---- Welcome window + run when Windows starts (windows/welcomeWindow.js, startup.js) ----
   ipcMain.handle('startup:get', () => startup.get()); // { available, enabled }

@@ -45,7 +45,8 @@ contextBridge.exposeInMainWorld('sprite', {
   openTimer: () => ipcRenderer.send('timer:open'),
   minimizeTimer: () => ipcRenderer.send('timer:minimize'),
   closeTimer: () => ipcRenderer.send('timer:close'),
-  timerEnded: () => ipcRenderer.send('timer:ended'), // time's up: Starby says something
+  timerEnded: () => ipcRenderer.send('timer:ended'), // time's up: Starby says something, the timer comes to the front
+  timerAlarmOff: () => ipcRenderer.send('timer:alarm-off'), // alarm stopped: the timer ranks below the shop again
 
   // Goals checklist window ("Let's set goals!" in the focus menu). The text is Markdown, kept in
   // goals.md in the app's own data folder (main/windows/goalsWindow.js).
