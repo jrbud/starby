@@ -3,7 +3,16 @@
 // him, always on the side your cursor is on. Asteroids fly in from the edges of the screen straight at
 // him; swing the shield round to block them.
 //
-//   gather   he glides to the middle of the usable screen, nervous: "ASTEROIDS INCOMING!!"
+//   duck     ASKS FIRST, like the alien attack: he runs down to the taskbar and ducks half behind it,
+//            "oh no... asteroids incoming!" (DUCK_FOR seconds)
+//   ask      he pops up, the line stays as his question, with [I'll protect you!] [Take cover!] around
+//            him (showMenu, the same menu as the right-click dialogue). No answer within ASK_FOR seconds,
+//            or clicking away = Take cover.
+//   cover    "Take cover!": he ducks all the way behind the taskbar, and asteroids rain down from the top
+//            of the screen for SHOWER_FOR seconds, each one crashing into the bottom (impact + dust). Once
+//            the last one has hit (+ EMERGE_DELAY), he pops back up: "phew... that could've been bad". No reward.
+//            He hides in the middle of the screen, left to right.
+//   gather   "I'll protect you!": the game. He glides to the middle of the usable screen, nervous.
 //   warn     WARN_FOR seconds: the shield appears, "move your mouse to block them!"
 //   defend   ROUNDS of asteroids, each harder than the last (faster, closer together, wilder angles;
 //            the last one also sends CLUSTERS of rocks from about the same direction), with a short
@@ -34,11 +43,27 @@ import { lineBag } from '../behaviors/chatter.js';
 import { requestMood } from '../behaviors/mood.js';
 import { burstStarbits } from '../behaviors/starbits.js';
 import { createEffects } from '../effects.js';
+import { showMenu, closeMenu } from '../dialogue/dialogue.js';
+import { applyDuckClip, clearDuckClip } from '../hideBehindTaskbar.js'; // ducking behind the taskbar (shared with the other hiding event)
 import { sfx } from '../../shared/sfx.js';
 
 // ---- Tuning ----
 const ROCK_ART = '../../../assets/accessories/buddies-3.png'; // relative to src/renderer/pet/index.html
 const SHIELD_ART = '../../../assets/menuIcons/line.png';
+
+// Asking first (like the alien attack's start, alienAttack.js)
+const DUCK_FOR = 2.6; // seconds: he ducks half behind the taskbar and says "oh no... asteroids incoming!"
+const PEEK_SHOW = 0.55; // share of him showing while he ducks
+const RISE_FOR = 0.35; // seconds popping up before the question
+const ASK_FOR = 15; // seconds to answer (then he takes cover)
+// "Take cover!": the shower he hides from
+const SHOWER_START = 0.8; // seconds after ducking down before the first rock appears
+const SHOWER_FOR = 5; // seconds of rocks falling
+const SHOWER_GAP = [0.12, 0.35]; // seconds between falling rocks
+const SHOWER_SPEED = [650, 1050]; // px/s, falling
+const SHOWER_SIDEWAYS = 120; // px/s at most, a little slant
+const EMERGE_DELAY = 2; // seconds after the LAST rock hits the ground before he comes back out
+const EMERGE_FOR = 1.8; // seconds from popping back up ("phew...") to the end
 
 const WARN_FOR = 2.8; // seconds between "incoming!" and the first rocks arriving
 const LIVES = 3; // hits he can take; the LIVES-th one ends it
@@ -80,13 +105,16 @@ const BOUNCE_GLANCE = 1.0; // radians it's turned aside when it hits the very en
 const BOUNCE_SPIN = 3; // × its spin after a bounce
 
 const LINES = {
+  // Asking first: said while he ducks, and stays as his question with the two answers.
+  ask: lineBag(['oh no... asteroids incoming!']),
+  phew: lineBag(["phew... that could've been bad"]), // after taking cover, when the rocks are gone
   incoming: 'ASTEROIDS INCOMING!!',
   how: lineBag(['move your mouse to block them!', 'your mouse is my shield! block them!', 'quick, block them with your mouse!']),
   ow: lineBag(['ow!', 'oof!', 'ouch!', 'hey!']),
   // Before round 2, 3, ... (index 0 = round 2)
   round: [
-    lineBag(['nice! here comes more!', 'round 2! faster this time!', "uh oh... there's more!"]),
-    lineBag(['big wave incoming!!', 'last round! the big ones!', "here they ALL come!!"]),
+    lineBag(['don\'t get too comfy! more are on the way!', 'there\'s more??? oh no...', "uh oh... there's more!"]),
+    lineBag(['big wave incoming!!', 'last round! the big ones!', "here they ALL come!!", 'take cover!!!']),
   ],
   won: lineBag(['phew!! we did it!', 'not a scratch! ok, maybe a scratch', 'you saved me! space rocks: 0, us: 1']),
   perfect: lineBag(['PERFECT! not a single one got through!', "flawless!! you're the best shield ever"]),
@@ -242,6 +270,53 @@ function startRound(ctx, a, i) {
   setPhase('defend');
   ctx.log('asteroids-round', { round: i + 1 });
 }
+
+// ---- Ducking behind the taskbar: applyDuckClip / clearDuckClip (../hideBehindTaskbar.js, shared with the alien attack) ----
+function moveHimToward(pet, tx, ty, speed, dt) {
+  const dx = tx - pet.x;
+  const dy = ty - pet.y;
+  const d = Math.hypot(dx, dy);
+  if (d <= speed * dt || d < 0.5) { pet.x = tx; pet.y = ty; return true; }
+  pet.x += (dx / d) * speed * dt;
+  pet.y += (dy / d) * speed * dt;
+  return false;
+}
+
+// "Take cover!": rocks falling from the top of the screen, crashing into the bottom.
+function planShower(a, S) {
+  const rocks = [];
+  let t = SHOWER_START;
+  while (t < SHOWER_START + SHOWER_FOR) {
+    const size = rand(...ROCK_SIZE) * S;
+    rocks.push({
+      size, spawnAt: t, state: 'waiting', shower: true,
+      x: rand(a.left + size, a.right - size), y: a.top - size,
+      vx: rand(-SHOWER_SIDEWAYS, SHOWER_SIDEWAYS), vy: rand(...SHOWER_SPEED),
+      rot: rand(0, Math.PI * 2), spin: rand(-4, 4),
+    });
+    t += rand(...SHOWER_GAP);
+  }
+  return rocks;
+}
+function updateShower(dt, a) {
+  for (const r of run.rocks) {
+    if (r.state === 'waiting') {
+      if (run.phaseT < r.spawnAt) continue;
+      r.state = 'fly'; // (drawn like the game's rocks)
+    }
+    if (r.state !== 'fly') continue;
+    r.x += r.vx * dt;
+    r.y += r.vy * dt;
+    r.rot += r.spin * dt;
+    if (r.y + r.size * 0.35 >= a.bottom) { // hits the bottom of the screen
+      r.state = 'gone';
+      run.lastImpactAt = run.phaseT; // (he waits EMERGE_DELAY after the last one before coming out)
+      crashFx(r.x, a.bottom, Math.PI / 2, r.size, true);
+      sfx.play('explode', { volume: 0.25 });
+    }
+  }
+}
+const showerOver = () => run.rocks.every((r) => r.state === 'gone');
 
 // ---- Effects ----
 // Impact lines + a dust puff where a rock hits. `angle` points from the rock into what it hit
@@ -457,6 +532,9 @@ function lose(ctx) {
   setPhase('lost');
 }
 
+// The game itself (after "I'll protect you!"), where he stands in the middle behind the shield.
+const GAME_PHASES = new Set(['gather', 'warn', 'defend', 'break', 'won', 'lost']);
+
 export default {
   name: 'asteroids',
   category: 'sky', // a sky event (happenings.js), with a low weight so it's rare
@@ -494,7 +572,7 @@ export default {
     endIt = end;
     const a = areaOf(ctx);
     run = {
-      phase: 'gather', phaseT: 0, center: middle(a), rocks: [], hits: 0, blocked: 0, round: 0,
+      phase: 'duck', phaseT: 0, answer: null, said: new Set(), center: middle(a), rocks: [], hits: 0, blocked: 0, round: 0,
       length: lengthOverride, shieldAng: -Math.PI / 2, shieldK: 0, kick: 0,
       knock: { x: 0, y: 0 }, hitFace: 0,
     };
@@ -506,7 +584,6 @@ export default {
     pet.rotation = 0;
     pet.bob = 0;
     ctx.petEl.style.pointerEvents = 'none'; // can't be grabbed mid-wave
-    ctx.say(LINES.incoming, 2200);
     ctx.log('asteroids', { reason });
   },
 
@@ -523,7 +600,66 @@ export default {
     const a = areaOf(ctx);
     const S = pet.size;
 
-    if (run.phase === 'gather') {
+    if (run.phase === 'duck') {
+      // Down to the taskbar, half behind it: "oh no... asteroids incoming!"
+      if (!run.said.has('ask')) { run.said.add('ask'); run.askLine = LINES.ask(); ctx.say(run.askLine, (DUCK_FOR + RISE_FOR) * 1000); }
+      // He hides in the middle of the screen (left to right), half behind the taskbar.
+      moveHimToward(pet, (a.left + a.right) / 2 - S / 2, a.bottom - S * PEEK_SHOW, 700, dt);
+      applyDuckClip(ctx, a);
+      if (run.phaseT >= DUCK_FOR) setPhase('rise');
+    } else if (run.phase === 'rise') {
+      moveHimToward(pet, pet.x, a.bottom - S - 6, 900, dt);
+      applyDuckClip(ctx, a);
+      if (run.phaseT >= RISE_FOR) {
+        clearDuckClip(ctx);
+        setPhase('ask');
+        run.answer = null;
+        showMenu(ctx, {
+          line: run.askLine,
+          options: [
+            { label: "I'll protect you!", onPick: () => { run.answer = 'protect'; } },
+            { label: 'Take cover!', onPick: () => { run.answer = 'cover'; } },
+          ],
+          onCancel: () => { run.answer = 'cover'; }, // clicked away: he takes cover
+        });
+      }
+    } else if (run.phase === 'ask') {
+      const answer = run.answer || (run.phaseT >= ASK_FOR ? 'cover' : null);
+      if (answer) {
+        closeMenu(ctx);
+        ctx.log('asteroids-answer', { answer });
+        if (answer === 'protect') {
+          setPhase('gather'); // the game, as before
+        } else {
+          run.rocks = planShower(a, S);
+          setPhase('cover');
+        }
+      }
+    } else if (run.phase === 'cover') {
+      // All the way down behind the taskbar while the rocks fall; back up once they've all hit.
+      // Back out EMERGE_DELAY seconds after the last rock has hit the ground.
+      const over = run.phaseT > SHOWER_START + SHOWER_FOR && showerOver()
+        && run.phaseT >= (run.lastImpactAt ?? 0) + EMERGE_DELAY;
+      if (!over) {
+        moveHimToward(pet, pet.x, a.bottom + 4, 500, dt);
+      } else {
+        moveHimToward(pet, pet.x, a.bottom - S - 6, 600, dt);
+        if (!run.said.has('phew')) {
+          run.said.add('phew');
+          run.emergedAt = run.phaseT;
+          pet.faceOverride = null; // relieved: his normal face again (not the nervous one)
+          ctx.say(LINES.phew(), 2800);
+        }
+      }
+      applyDuckClip(ctx, a);
+      updateShower(dt, a);
+      if (run.emergedAt != null && run.phaseT >= run.emergedAt + EMERGE_FOR) {
+        clearDuckClip(ctx);
+        ctx.log('asteroids-end', { result: 'took cover' });
+        finish('took cover');
+        return;
+      }
+    } else if (run.phase === 'gather') {
       // Glide to the middle of the screen.
       const c = run.center;
       const dx = c.x - S / 2 - pet.x;
@@ -563,7 +699,7 @@ export default {
       }
     }
 
-    if (run.phase !== 'gather') {
+    if (GAME_PHASES.has(run.phase) && run.phase !== 'gather') {
       updateShield(ctx, dt);
       // Stay in the middle (knocked back a bit by a hit, then settling).
       run.knock.x = approach(run.knock.x, 0, dt, 8);
@@ -584,6 +720,8 @@ export default {
   stop(ctx) {
     const { pet, petEl } = ctx;
     endIt = null;
+    if (run?.phase === 'ask') closeMenu(ctx); // (interrupted while asking)
+    clearDuckClip(ctx);
     hideCanvas();
     petEl.style.pointerEvents = '';
     pet.hiding = false;

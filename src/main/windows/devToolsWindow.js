@@ -1,4 +1,4 @@
-// The Developer window (tray → "Developer…"): a plain, framed window with two tabs. Actions: buttons that trigger
+// The Developer window (Starby's hidden Shift+right-click menu → "Admin settings"): a plain, framed window with two tabs. Actions: buttons that trigger
 // Starby's debug helpers (window.starby.* in the pet window), start events, open the pet's
 // DevTools, etc. Admin Settings: the starbits tuning sliders (was its own window; adminSettingsStore.js).
 // Not styled on purpose; it's for the team, not players. Only one at a time.
