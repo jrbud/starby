@@ -151,9 +151,21 @@ const ITEM_LINES = {
     tryOn: ['look! i\'m an angel!', 'flap flap flap', 'do you think i can fly higher now?'],
     bought: ['my wings! i feel so light!', 'thank you! i\'ll be your little angel'],
   },
+  sneakers: {
+    tryOn: ['i\'m gonna run extra fast in these', 'will these make us better at hoop shot?', 'they\'re so comfy!'],
+    bought: ['i look so cool! thank you!', 'nice!! thanks!'],
+  },
+  boots: {
+    tryOn: ['these are definitely for walking', 'i\'m ready for work!', 'they\'re so cool!', '*stomp stomp*', 'they\'re kinda heavy, but they\'re cool!'],
+    bought: ['thank you very much!', 'boots!!'],
+  },
   heels: {
     tryOn: ['click clack click clack', 'i\'m so tall now!', 'how does anyone walk in these?'],
     bought: ['i\'m gonna strut all over your screen', 'fancy feet! thank you!'],
+  },
+  danceshoes: {
+    tryOn: ['these make me wanna dance!', 'tap tap tap!', 'put on a song, let\'s go!'],
+    bought: ['dance party! thank you!', 'my feet won\'t stop moving now'],
   },
   starling: {
     tryOn: ['aww, a baby star! hi little one', 'shh... it\'s busy with its pacifier', 'can we keep it? pleeease?'],
@@ -167,10 +179,7 @@ const ITEM_LINES = {
     tryOn: ['oh, that\'s paul. he\'s really fast', 'paul! slow down, buddy!', 'blink and you\'ll miss him'],
     bought: ['paul\'s coming with us! try to keep up', 'welcome aboard, paul! zoom zoom'],
   },
-  danceshoes: {
-    tryOn: ['these make me wanna dance!', 'tap tap tap!', 'put on a song, let\'s go!'],
-    bought: ['dance party! thank you!', 'my feet won\'t stop moving now'],
-  },
+
 };
 const itemLine = (item, kind) => {
   const lines = item.slot === 'accessory' ? ITEM_LINES[item.value]?.[kind] : null;
