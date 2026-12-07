@@ -171,6 +171,10 @@ const ITEM_LINES = {
     tryOn: ['aww, a baby star! hi little one', 'shh... it\'s busy with its pacifier', 'can we keep it? pleeease?'],
     bought: ['welcome to the family, little one!', 'i\'ll take such good care of you!'],
   },
+  ufo: {
+    tryOn: ['i wonder who\'s driving it...', 'woah! watch where you\'re flying!', 'a new friend! hello!', 'let\'s fly to a new galaxy!'],
+    bought: ['now i have someone to float with! thank you!', 'let\'s see who\'s faster!', 'woah...'],
+  },
   comet: {
     tryOn: ['a pet comet! it\'s so floaty', 'careful, it spins when it\'s happy', 'who\'s a good comet? you are!'],
     bought: ['my very own comet! thank you!', 'it\'s spinning! that means it likes me'],
