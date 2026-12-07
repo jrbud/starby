@@ -53,6 +53,7 @@ const SECTIONS = [
     ['Random one', starby('happening')],
   ]],
   ['Other events', [
+    ['Launch intro', [stop, event('intro')]], // title, fling, then open sesame + hello on landing
     ['Friend visits', starby('friendVisit')],
     ['Secret (asks first)', starby('secret')],
     ['Secret: tell one', starby('secret', 'tell')],

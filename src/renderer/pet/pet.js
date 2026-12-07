@@ -123,7 +123,7 @@ const pet = {
   lookUp: false, // set by events (e.g. a star shower) to make him look up
   hushed: false, // true during video calls / fullscreen apps (events/hush.js): ctx.say shows nothing
   // colorSet = folder in assets/sprite/ for the equipped color ('sunny' for 'color-sunny',
-  // or the item's `set`, e.g. 'bubblegum' for color-pink).
+  // or the item's `set`, e.g. 'nebula' for color-pink).
   // accessories = what he's wearing, as accessory values (e.g. ['tophat', 'lollipop']): at most
   // one per shop category (see shopCatalog.js / stateSchema.js).
   look: { color: '#ffd84a', colorSet: DEFAULT_SET, accessories: [] },
@@ -276,7 +276,7 @@ function applyLook(state) {
   pet.look = {
     color: byId(colorId)?.value ?? pet.look.color,
     // Each shop color is a PNG set: assets/sprite/<set>/. An item can name its folder with
-    // `set` (e.g. color-pink → 'bubblegum'); otherwise it's the id minus "color-".
+    // `set` (e.g. color-pink → 'nebula'); otherwise it's the id minus "color-".
     colorSet: byId(colorId)?.set ?? colorId.replace(/^color-/, ''),
     accessories: worn.map((item) => item.value).filter((v) => v !== 'none'),
   };

@@ -10,7 +10,8 @@
 // when it loads (createImageBitmap, high quality), so we never keep ~370MB of full-size
 // images around and never resample 2048px every frame. The files themselves are never changed.
 //
-// ANIMATED GIF FACES (`gif:` in FACES): the team supplied spittle.gif. A <canvas> only shows a
+// ANIMATED GIF FACES (`gif:` in FACES): no face uses this now (spittle.gif was replaced by
+// spittle-01..03.png), but the loader stays for any future GIF. A <canvas> only shows a
 // GIF's first frame, so each GIF is decoded frame by frame at load (the browser's ImageDecoder,
 // read-only: the file isn't changed) and its frames become that face's frames ('spittle#0'...).
 // NOTE: claude.md prefers PNG frames over GIFs (GIF transparency is 1-bit, so edges can look
@@ -33,7 +34,8 @@ export const FACES = {
   happy: { files: ['idle-1', 'idle-2'], every: 0.6 }, // default: standing, content
   calm: { files: ['idle-1'] }, // content, arms down, no swapping (focus mode: not distracting)
   armsUp: { files: ['idle-2'] }, // both arms up, held (holding hands with his friend: they raise them TOGETHER, events/friend.js)
-  talking: { files: ['talk-1', 'talk-2'], every: 0.2 }, // mouth flapping
+  // mouth flapping: open (1), closed (2), wide open with tongue (3), closed (2)
+  talking: { files: ['talk-1', 'talk-2', 'talk-3', 'talk-2'], every: 0.2 },
   playful: { files: ['happy-1', 'happy-2'], every: 0.35 }, // playing / thrown / tag (tongue out)
   dancing: { files: ['happy-1', 'happy-2'], every: 0.25 }, // dancing to music: swaps twice a beat (events/dance.js)
   mad: { files: ['mad-1', 'mad-2'], every: 0.4 },
@@ -44,9 +46,12 @@ export const FACES = {
   glistening: { files: ['kawaii-1', 'kawaii-2'], every: 0.3 }, // random sparkly-eyed moment
   dragged: { files: ['nervousexcited'] },
   wink: { files: ['wink'] }, // random wink
-  // Excited spit-laugh (spittle.gif, 12 frames x 80ms): when he wins a game, and rarely at random
-  // (mood.js). `files` is filled in once the GIF is decoded.
-  spittle: { gif: 'spittle', files: [], every: 0.08 },
+  // Excited spit-laugh (3 frames looped at 80ms; the old spittle.gif was these 3 repeated 4x):
+  // when he wins a game, and rarely at random (mood.js).
+  spittle: { files: ['spittle-01', 'spittle-02', 'spittle-03'], every: 0.08 },
+  // "Oh, hi!": squints, opens his eyes wide, then waves (19 frames x 80ms = 1.52s). Played once
+  // when he lands in the launch intro (events/intro.js, OPENSESAME_FOR).
+  opensesame: { files: Array.from({ length: 19 }, (_, i) => `opensesame-${String(i + 1).padStart(2, '0')}`), every: 0.08 },
   up: { files: ['up-1'] }, // cursor right above him, or watching a star shower
   down: { files: ['down'] }, // cursor right below him
   left: { files: ['left'] }, // normal and walking left
@@ -65,7 +70,7 @@ export const FACES = {
 };
 
 // FALLBACK FACES: a face with `fallback` only uses ITS OWN color set's frames. If the equipped
-// color (sky, bubblegum...) has no gamer-1.png yet, he shows the fallback face in his own color
+// color (sky, nebula...) has no gamer-1.png yet, he shows the fallback face in his own color
 // rather than borrowing sunny's (a yellow Starby with a controller on a blue star would flash).
 // Faces without `fallback` keep the old rule: a missing file is borrowed from sunny.
 // A new frame with a different pose (hands holding a controller...) may need its accessory
@@ -254,7 +259,7 @@ export function createFrames(px) {
         if (!def || !def.files.length) continue; // (a GIF face before it's decoded)
         const i = def.every ? Math.floor(elapsed / def.every) % def.files.length : 0;
         // Prefer this color set's own frames: if it's missing one frame of a face (e.g.
-        // bubblegum has dizzy-1 but no dizzy-2), hold its other frame rather than flashing a
+        // a set has dizzy-1 but no dizzy-2), hold its other frame rather than flashing a
         // frame from another color. Only then borrow the frame from the default set.
         const tries = [...new Set([def.files[i], ...def.files])];
         for (const file of tries) {

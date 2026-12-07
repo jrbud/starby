@@ -11,7 +11,7 @@
 //                                closes/minimizes; only Buy/Equip make it stick (that's saved
 //                                state, which pet.js shows once the preview is cleared).
 //   { type: 'shop-preview-color', color }  same for colors/skins: show this color item id
-//                                (e.g. 'color-pink' = the bubblegum skin); null = equipped color.
+//                                (e.g. 'color-pink' = the nebula skin); null = equipped color.
 //
 // He owns the star via pet.mode = 'shop', so behaviors stand down (they only act on modes they
 // know): no wandering, no flinching, no idle chatter, and starbits.js drops nothing in 'shop'.
