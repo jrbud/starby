@@ -26,6 +26,11 @@ const THINK_TIP = { x: 0.12, y: 0.28 };
 const EDGE = 6; // px kept clear of the screen edges
 const FONT = 14; // px
 const MAX_TEXT = 200; // px: lines wrap past this
+const PAD_X = 9; // px around the text
+const PAD_Y = 6;
+// The same sizes for his line in the right-click / event menus (dialogue/dialogue.js), so what he
+// says there is exactly as big as his left-click speech bubble.
+export const SPEECH_SIZE = { fontSize: FONT, maxText: MAX_TEXT, padX: PAD_X, padY: PAD_Y };
 // ZOOMED (opts.zoom() > 1, events/secret.js: he leans right up to the screen): he's drawn that many
 // times bigger around his middle, so the bubble goes above his BIG head (or below his big feet),
 // never over his face, and grows a little so it reads easily from up close.
@@ -137,7 +142,7 @@ export function createBubble(el, opts = {}) {
       delete boxes[style];
     }
     if (!boxes[style]) {
-      boxes[style] = createTalkbox({ fontSize: FONT * fs, maxText: MAX_TEXT * fs, padX: 9, padY: 6, style });
+      boxes[style] = createTalkbox({ fontSize: FONT * fs, maxText: MAX_TEXT * fs, padX: PAD_X, padY: PAD_Y, style });
       boxes[style].fontScale = fs;
     }
     const box = boxes[style];

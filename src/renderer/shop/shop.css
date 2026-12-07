@@ -193,13 +193,22 @@ body.menu-window .price {
   color: var(--yellow);
   font-size: calc(28px * var(--font-scale, 1));
   font-weight: 800;
-  /* Dark outline (the art's border color) around the text, its underline and the ▲/▼ arrow:
-     a 1.5px shadow in 8 directions. */
-  --outline-dark: #2b2236;
-  text-shadow:
-    -1.5px -1.5px 0 var(--outline-dark), 0 -1.5px 0 var(--outline-dark), 1.5px -1.5px 0 var(--outline-dark),
-    -1.5px 0 0 var(--outline-dark), 1.5px 0 0 var(--outline-dark),
-    -1.5px 1.5px 0 var(--outline-dark), 0 1.5px 0 var(--outline-dark), 1.5px 1.5px 0 var(--outline-dark);
+  /* Heavy dark outline (the art's border color, #2b2236): see .label and .arrow below. (It used to
+     be stacked text-shadows, 16 shifted copies of the text, which looked jagged at this thickness.) */
+}
+/* The word and its underline: the #title-outline SVG filter in index.html grows one smooth halo
+   from their shape (a text-stroke would give the letters sharp spikes, and can't outline the
+   underline). Thickness: stdDeviation there. It scales with the page (Menu size) like the text. */
+.section-toggle .label {
+  filter: url(#title-outline);
+}
+/* The ▲/▼ arrow: a real outline the same shape as the triangle (straight sides, crisp corners), a
+   thick stroke drawn BEHIND the arrow (paint-order). The halo filter would round the small arrow
+   into a blob. In em, so it grows with the arrow (Font size, Menu size): 0.28em = ~6px at 150 %.
+   (body.menu-window: to outrank menuFrame.css's thin yellow outline on all text.) */
+body.menu-window .section-toggle .arrow {
+  -webkit-text-stroke: 0.28em #2b2236;
+  paint-order: stroke fill;
 }
 .section-toggle .label {
   text-decoration: underline;
