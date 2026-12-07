@@ -6,7 +6,7 @@
 // Lines come from shuffle bags, so the same line never shows twice in a row.
 // Moods without their own pool use the happy lines.
 import { chat, lineBag, lineBags } from './chatter.js';
-import { POKES_TO_MAD, POKE_WINDOW, strikePose } from './mood.js';
+import { POKES_TO_MAD, recentPokes, strikePose } from './mood.js';
 
 const IDLE_LINES = [
   '*twinkle*',
@@ -20,6 +20,14 @@ const IDLE_LINES = [
   'sparkle sparkle',
   'i counted all your icons. twice.',
   "you're doing great, btw",
+  "you're doing great, {name}",
+  'hey {name}, look at me! ...ok that\'s all',
+  'glad you\'re here, {name}',
+  "{name}, don't forget to drink some water!",
+  'i told the moon about you, {name}. she says hi',
+  'hi {name}! no reason. just hi.',
+  "psst, {name}... you're my favorite human",
+  'if i had a constellation, i\'d name it after you, {name}',
   "i wonder what's past the taskbar",
   '*hums quietly*',
   'is it snack time? i eat starlight',
@@ -62,6 +70,8 @@ const CLICK_LINES = [
   'whee!',
   'yes? :)',
   'hi friend',
+  'hi {name}!',
+  '{name}! hi hi!',
   'heehee, stop it',
   'did you need something?',
   'greetings, earthling!',
@@ -82,10 +92,10 @@ const POKE_WARNINGS = [
 function clickLine(ctx) {
   const { pet } = ctx;
   if (pet.mood === 'happy' || pet.mood === 'playful') {
-    const pokes = ctx.events.count('click', POKE_WINDOW); // includes this click
+    const pokes = recentPokes(ctx); // includes this click (not ones made during a game like Starby Says)
     if (pokes >= 2 && pokes < POKES_TO_MAD) {
       const tier = Math.min(POKE_WARNINGS.length - 1, Math.floor(((pokes - 2) * POKE_WARNINGS.length) / Math.max(1, POKES_TO_MAD - 2)));
-      if (pokes === POKES_TO_MAD - 1) strikePose(ctx, 'sad', 1.2); // grumpy look: next poke = mad
+      if (pokes === POKES_TO_MAD - 1) strikePose(ctx, 'grumpy', 1.2); // grumpy look: next poke = mad
       return POKE_WARNINGS[tier]();
     }
   }
@@ -101,6 +111,9 @@ const CLICK_BY_MOOD = lineBags({
   dizzy: ['@_@', 'not now... still spinning', 'whoa, two of you?', 'ugh... wobbly'],
   yawning: ['*yawn* hm?', "i'm awake, i'm awake", 'sleepy...'],
   sad: ['...', 'oh. hi.', '*sniff*'], // (a click cheers him up first, so these rarely show)
+  // Lonely-sad (pet.sadKind 'lonely', mood.js): a click doesn't fix it, so hint at what does.
+  lonely: ['...oh. hi.', "*sniff* i'm fine.", 'maybe we could... talk?', 'you noticed me...', 'a pat would be nice...'],
+  cheering: ['go go go!', 'high five! hehe', "you're a superstar!", 'no breaks for champions!'],
   // Clicks don't wake him (only picking him up and shaking does), so hint at that.
   sleepy: ['zzz...', '*snore*', 'mmm... five more minutes...', 'zzz... (he needs a good shake)'],
 });
@@ -112,6 +125,7 @@ const IDLE_BY_MOOD = lineBags({
   dizzy: ['the room is spinning...', '@_@', 'which way is up?'],
   yawning: ['*yaaawn*', 'so sleepy...', 'nap time soon...'],
   sad: ['*sigh*', 'i just wanted to play...', '...', 'oh well.'],
+  lonely: ['*sigh*', "it's so quiet down here...", 'i miss the other stars...', "i'll just... sit here.", '*sniffle*', 'nobody ever asks how i am...'],
   sleepy: ['zzz...', '*snore*', 'zzz... mm... starbits...', '*mumbles*'],
 });
 
@@ -119,12 +133,22 @@ const CHAT_EVERY = [20, 40]; // seconds between idle-chatter attempts
 const CHAT_GAP = 10; // idle chatter needs this many quiet seconds, or it's skipped
 
 const rand = (a, b) => a + Math.random() * (b - a);
-const forMood = (bags, pet) => (bags[pet.mood] || bags.happy)();
+// Pool key: the mood, except lonely-sad has its own pools.
+const poolKey = (pet) => (pet.mood === 'sad' && pet.sadKind === 'lonely' ? 'lonely' : pet.mood);
+const forMood = (bags, pet) => (bags[poolKey(pet)] || bags.happy)();
+
+// Settings → Starby → "Idle chats" (settingsStore.idleChats, 1/0): off = no random lines while he
+// hangs around. Clicks, games, reactions and focus mode's "Talk to me" still talk.
+let idleChatsOn = true;
+const applySpeechSettings = (s) => { idleChatsOn = s?.idleChats === undefined || Number(s.idleChats) !== 0; };
 
 function scheduleChat(ctx) {
   ctx.after(rand(...CHAT_EVERY), () => {
-    // Only chat while relaxed (not while held, fleeing, etc.).
-    if (ctx.pet.mode === 'idle' || ctx.pet.mode === 'walk') {
+    // Only chat while relaxed (not while held, fleeing, etc.). Also in focus mode once you've
+    // picked "Talk to me" in its menu (events/focus.js sets pet.focusTalk).
+    // Cheering: behaviors/cheerleader.js says his cheers on its own beat, so no idle chatter.
+    const { mode, focusTalk, mood } = ctx.pet;
+    if (mood !== 'cheering' && (((mode === 'idle' || mode === 'walk') && idleChatsOn) || (mode === 'focus' && focusTalk))) {
       // ignoreQuiet: these pools already fit the mood (asleep → "zzz"), so they're allowed while asleep.
       chat(ctx, forMood(IDLE_BY_MOOD, ctx.pet), 3000, { gap: CHAT_GAP, ignoreQuiet: true });
     }
@@ -136,7 +160,16 @@ export default {
   name: 'speech',
 
   init(ctx) {
-    ctx.petEl.addEventListener('pet:clicked', () => ctx.say(clickLine(ctx), 2000));
+    ctx.petEl.addEventListener('pet:clicked', () => {
+      // pet.gameFocus (Starby Says): no click replies or poke warnings ("one more poke and i'm gonna be
+      // mad!"): they'd cover his command in the bubble and could look like a command themselves.
+      if (ctx.pet.gameFocus) return;
+      // Focus mode: events/focus.js answers clicks with a study line instead (no pokes, no warnings).
+      if (ctx.pet.mode === 'focus') return;
+      ctx.say(clickLine(ctx), 2000);
+    });
+    ctx.api.getSettings?.().then(applySpeechSettings).catch(() => {});
+    ctx.api.onSettingsChanged?.(applySpeechSettings);
     scheduleChat(ctx);
   },
 };

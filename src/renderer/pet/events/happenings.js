@@ -20,6 +20,9 @@
 export const HAPPENINGS = [
   { name: 'star-shower', weight: 1 },
   { name: 'shooting-star', weight: 1 }, // a clump of starbits shoots across the screen
+  { name: 'black-hole', weight: 1 }, // a black hole pulls him in: save him (blackHole.js)
+  // RARE (~1 in 11 sky events, so about every 2 hours): block asteroids with your mouse (asteroids.js)
+  { name: 'asteroids', weight: 0.3 },
 ];
 // Running events a due sky event may interrupt (lower-priority categories).
 const INTERRUPTS = ['dance'];

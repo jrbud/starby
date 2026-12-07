@@ -11,7 +11,7 @@
 //                                closes/minimizes; only Buy/Equip make it stick (that's saved
 //                                state, which pet.js shows once the preview is cleared).
 //   { type: 'shop-preview-color', color }  same for colors/skins: show this color item id
-//                                (e.g. 'color-pink' = the bubblegum skin); null = equipped color.
+//                                (e.g. 'color-pink' = the nebula skin); null = equipped color.
 //
 // He owns the star via pet.mode = 'shop', so behaviors stand down (they only act on modes they
 // know): no wandering, no flinching, no idle chatter, and starbits.js drops nothing in 'shop'.
@@ -19,6 +19,7 @@
 // Priority 20: opening the shop interrupts a game of tag (10).
 
 import { approach, cancelJump } from '../behaviors/motion.js';
+import { requestMood } from '../behaviors/mood.js';
 
 // What he says after Settings → "Reset progress".
 const RESET_LINES = ['My accessories... :(', 'You lost your starbits! :(', "Where'd my stuff go? :("];
@@ -97,6 +98,9 @@ export default {
     arrived = false;
     const { pet } = ctx;
     if (pet.mode !== 'drag' && pet.mode !== 'toss') pet.mode = 'shop';
+    // No drowsiness in the shop (mood.js won't let him get drowsy or fall asleep while it's open):
+    // drowsy or asleep when it opens, he wakes up.
+    if (pet.mood === 'yawning' || pet.mood === 'sleepy') requestMood(ctx, 'happy', 'shop opened');
   },
 
   update(ctx, dt) {

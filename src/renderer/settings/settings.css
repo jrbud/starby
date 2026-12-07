@@ -1,5 +1,5 @@
 /* Settings window. Background art: assets/backgrounds/settings.png (frame, "SETTINGS" title,
-   grey panel). Window frame, Sour Gummy font, close button and panel placement:
+   grey panel). Window frame, Pangolin font, close button and panel placement:
    ../shared/menuFrame.css. The cards inside are plain, flat UI. */
 :root {
   --panel: #ffffff;
@@ -26,8 +26,11 @@ body {
 .settings-scroll::-webkit-scrollbar {
   width: 8px;
 }
+/* Track: a faint version of the thumb's purple, the full height of the scroll area (like the shop's
+   faint yellow track), so you can see how long the whole page is. */
 .settings-scroll::-webkit-scrollbar-track {
-  background: transparent;
+  background: rgba(95, 85, 135, 0.22);
+  border-radius: 4px;
   margin: 6px 0;
 }
 .settings-scroll::-webkit-scrollbar-thumb {
@@ -49,7 +52,7 @@ body {
   padding: 12px 14px;
   display: grid;
   gap: 6px;
-  font-size: 20px;
+  font-size: calc(20px * var(--font-scale, 1));
 }
 
 .label-row {
@@ -99,7 +102,7 @@ label,
 }
 
 .group-title {
-  font-size: 24px;
+  font-size: calc(24px * var(--font-scale, 1));
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -114,6 +117,26 @@ label,
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 4px;
+}
+
+/* A section switched off by the box in its header (settings.js syncSectionsOff): its settings are
+   hidden but kept as they are; the heading dims a little. */
+details.group.section-off > .group-body {
+  display: none;
+}
+details.group.section-off > summary .group-title {
+  opacity: 0.55;
+}
+/* ...and no dropdown arrow, since there's nothing to open (hidden, not removed, so the title
+   doesn't shift sideways). The heading isn't clickable either (settings.js); its box still is. */
+details.group.section-off > summary::before {
+  visibility: hidden;
+}
+details.group.section-off > summary {
+  cursor: default;
+}
+details.group.section-off > summary:hover .group-title {
+  text-decoration: none;
 }
 
 .group-body {
@@ -189,6 +212,37 @@ label,
 .switch-name {
   font-weight: 600;
 }
+/* Starby → "Your name": label left, text box right, framed with the team's white square art. */
+.name-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.name-setting input {
+  width: 55%;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 8px solid transparent;
+  border-image: url('../../../assets/menuIcons/white-square-idle.png') 95 fill / 8px stretch;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+.name-setting input::placeholder {
+  color: inherit;
+  opacity: 0.45;
+}
+.name-setting input:focus {
+  outline: none;
+}
+/* A switch that can't be used here (App → Start when Windows starts, while developing). */
+.switch-row.disabled {
+  opacity: 0.55;
+}
+.switch-row.disabled input.art-check {
+  cursor: default;
+}
 
 /* Checkboxes (Mute all, sound categories, Spawning / Visible / Shooting animation): real
    checkboxes (keyboard + screen readers work as usual), drawn with the team's art:
@@ -249,20 +303,142 @@ input.art-check:checked:focus-visible {
   pointer-events: none;
 }
 
+/* Stats: small groups (Starbits, Games, Together...), one row per number, tighter than the sliders. */
+.stats-groups {
+  display: grid;
+  gap: 4px;
+}
+.stats-list {
+  gap: 6px;
+}
+.stats-subtitle {
+  margin: 0 0 2px;
+  font-size: calc(18px * var(--font-scale, 1));
+  font-weight: 700;
+  color: var(--accent);
+}
+/* "Per game" heading with "W/L" at its right end (over the numbers). */
+.stats-subtitle.with-key {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.stats-key {
+  font-size: calc(15px * var(--font-scale, 1));
+}
+.stats-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(16px * var(--font-scale, 1));
+}
+
 output {
   font-variant-numeric: tabular-nums;
   color: var(--accent);
   font-weight: 600;
 }
 
+/* Every slider (Starby size, UI sizes, fling power, sounds, starbit size): the team's art instead of
+   the browser's. Track = the hand-drawn line (assets/menuIcons/line.png, stretched to the slider's
+   width); the handle you drag = a yellow starbit (assets/starbits/yellow1.png).
+   The line is drawn by the .art-slider wrapper settings.js puts around each slider (not by the
+   slider's own track), so it can be MIRRORED without mirroring the starbit: each slider gets
+   flip-h / flip-v / flip-hv in turn, so they don't all look the same.
+   FILL: the line from the left end up to the starbit is the same line art in --fill-color (the PNG
+   used as a mask over a flat color, so it keeps the hand-drawn shape), cut off at the starbit.
+   settings.js keeps --p (0–1, where the slider is) up to date on each wrapper. */
+:root {
+  --track-h: 20px; /* line thickness */
+  --thumb: 26px; /* starbit size */
+  --fill-color: var(--accent); /* the line's color left of the starbit */
+}
+.art-slider {
+  --p: 0; /* default; settings.js sets the real value on each wrapper (also lets the IDE resolve it) */
+  position: relative;
+  display: block;
+  flex: 1; /* in the size / sound rows: take the room beside the preview / on-off box */
+  min-width: 0;
+}
+.art-slider::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: var(--track-h);
+  transform: translateY(-50%) scale(var(--fx, 1), var(--fy, 1));
+  background: url('../../../assets/menuIcons/line.png') center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+/* The filled part: same line, same flip, in --fill-color, clipped to end under the starbit's middle
+   (the starbit travels from thumb/2 to width − thumb/2). Mirrored left-to-right (flip-h/-hv), the
+   clip is taken from the other side so that after the flip it's still the LEFT part. */
+.art-slider::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: var(--track-h);
+  transform: translateY(-50%) scale(var(--fx, 1), var(--fy, 1));
+  background-color: var(--fill-color);
+  -webkit-mask: url('../../../assets/menuIcons/line.png') center / 100% 100% no-repeat;
+  --fill-w: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--p, 0));
+  clip-path: inset(0 calc(100% - var(--fill-w)) 0 0);
+  pointer-events: none;
+}
+.art-slider.flip-h::after,
+.art-slider.flip-hv::after {
+  clip-path: inset(0 0 0 calc(100% - var(--fill-w)));
+}
+.art-slider.flip-h { --fx: -1; }
+.art-slider.flip-v { --fy: -1; }
+.art-slider.flip-hv { --fx: -1; --fy: -1; }
+/* A muted sound slider: dim its line too (the slider itself dims the starbit). */
+.art-slider:has(> input.is-muted)::before,
+.art-slider:has(> input.is-muted)::after { opacity: 0.45; }
+
 input[type="range"] {
+  position: relative;
+  z-index: 1; /* the starbit on top of the wrapper's line AND its fill (::after comes later, so it would paint over it) */
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
   width: 100%;
-  accent-color: var(--accent);
+  height: var(--thumb); /* room for the starbit, so it isn't clipped */
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: var(--track-h);
+  background: transparent; /* the line is the wrapper's (see above) */
+  border: 0;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((var(--track-h) - var(--thumb)) / 2); /* centered on the line */
+  background: url('../../../assets/starbits/yellow1.png') center / contain no-repeat;
+  border: 0;
+  transition: transform 110ms ease-out;
+}
+input[type="range"]:hover::-webkit-slider-thumb,
+input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.15) rotate(12deg); /* a little wiggle when you grab it */
+}
+input[type="range"]:focus {
+  outline: none;
+}
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  filter: drop-shadow(0 0 3px var(--accent)); /* keyboard focus */
 }
 
 .detail {
   margin: 2px 0 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale, 1));
   color: var(--muted);
 }
 
@@ -280,12 +456,13 @@ button {
 /* Reset to default: team art, button-white-light.png → button-white-dark.png on hover. */
 #reset {
   width: 170px;
-  height: 56px; /* art ratio ~2.4:1 (stretched a little for the label) */
-  padding: 0 0 2px;
+  min-height: 56px; /* art ratio ~2.4:1; min-height: a label that wraps (big Font size) makes it taller */
+  padding: 6px 12px 8px; /* keeps 2 lines inside the art's drawn border */
   border: 0;
   border-radius: 0;
   background: url('../../../assets/menuIcons/button-white-light.png') center / 100% 100% no-repeat;
   font-weight: 700;
+  line-height: 1.1;
 }
 #reset:hover,
 #reset:focus-visible {
@@ -295,16 +472,17 @@ button {
 /* Restore default + Reset progress, side by side. */
 .reset-row {
   display: flex;
+  justify-content: space-between; /* Restore default at the left edge, Reset progress at the right */
   gap: 12px;
-  align-items: center;
+  align-items: stretch; /* if one label wraps, both buttons grow to the same height */
 }
 
 /* Reset progress: red art (button-red-idle → button-red-hover), stretched to the same size as the
    Restore default button. The label changes with each confirm click (settings.js). */
 #reset-progress {
   width: 170px;
-  height: 56px;
-  padding: 0 10px 2px;
+  min-height: 56px; /* grows like Restore default */
+  padding: 6px 12px 8px;
   border: 0;
   border-radius: 0;
   background: url('../../../assets/menuIcons/button-red-idle.png') center / 100% 100% no-repeat;
@@ -314,6 +492,43 @@ button {
 #reset-progress:hover,
 #reset-progress:focus-visible {
   background-image: url('../../../assets/menuIcons/button-red-hover.png');
+}
+
+/* UI → Study Timer: pick one of three. Tan art (button-tan-*) for the others, green
+   (button-green-*) for the picked one; the hover file of each while hovered.
+   ALWAYS ONE ROW: three equal buttons that never wrap. Their text follows Font size but stops at
+   18.5px ("Moon Phases", the longest, fits a third of the panel up to ~19.3px), and Menu size zooms
+   the whole page, so the row stays on one line at every setting. */
+.choice-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.choice {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 38px;
+  padding: 4px 6px 6px; /* clear of the art's drawn border */
+  border: 0;
+  border-radius: 0;
+  background: url('../../../assets/menuIcons/button-tan-idle.png') center / 100% 100% no-repeat;
+  color: var(--ink);
+  font-size: min(calc(15px * var(--font-scale, 1)), 18.5px);
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.choice:hover,
+.choice:focus-visible {
+  background-image: url('../../../assets/menuIcons/button-tan-hover.png');
+}
+.choice[aria-checked='true'] {
+  background-image: url('../../../assets/menuIcons/button-green-idle.png');
+}
+.choice[aria-checked='true']:hover,
+.choice[aria-checked='true']:focus-visible {
+  background-image: url('../../../assets/menuIcons/button-green-hover.png');
 }
 
 button:focus-visible,
@@ -336,13 +551,6 @@ input:focus-visible {
 }
 .sound-row .sound-toggle {
   padding: 0; /* just the box; the row's label above names it */
-}
-/* What's in the category, e.g. "throws, slingshots, crashes". */
-.sound-hint {
-  display: block;
-  font-size: 14px;
-  font-weight: 400;
-  opacity: 0.7;
 }
 .sound-row input.is-muted {
   opacity: 0.45;

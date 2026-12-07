@@ -7,10 +7,9 @@
 //                     from it (quickly), then the boxes burst out. Right-click again closes it.
 //   pick an answer    the other boxes snap back into him; the picked one pops. If it opens another
 //                     menu, the new boxes burst out FROM the picked box into a fresh horseshoe.
-//   while it's open   he stands still (only if he was just hanging around: idle / walk / follow).
+//   while it's open   he's frozen in place (see FROZEN WHILE ASKING below), in the middle of his answers.
 //                     In focus mode he's HELD (pet.dialogueHold): events/focus.js lets go of him, so he
 //                     flies out of his corner like at any edge, and flies back when it closes.
-//                     Other events that own him (hush) don't move him: the boxes shift instead.
 //   it closes when    you pick an answer that ends it, he's picked up, an event takes over, or
 //                     you leave it alone for AUTO_CLOSE seconds (the cursor over a box keeps it open)
 //   click away        a left or right click anywhere that isn't a box (or Starby) cancels it: the
@@ -43,18 +42,30 @@
 //   showMenu(ctx, { line, options: [{ label, onPick }], onCancel })   e.g. "wanna play pong?" [Yes!] [No]
 //   setMenuLine(ctx, text)                                   update his line (e.g. a countdown)
 //   closeMenu(ctx)                                           take it away (the event ended / timed out)
-// An event menu never moves him (the event owns him; the boxes shift to fit instead), doesn't
-// auto-close (the event has its own timer), closes when the event ends, and ignores right-clicks.
+// An event menu doesn't auto-close (the event has its own timer), closes when the event ends, and
+// ignores right-clicks.
+// FROZEN WHILE ASKING (every question: the right-click dialogue AND event menus): the moment a
+// question opens, he FREEZES (pet.freeze; pet.js holds him still after everything else has moved
+// him each frame, so a waiting bounce or an idle bob can't nudge him), his hop / squash / tilt
+// settle, and only then (FREEZE_LEAD_MS later) do the boxes pop out, centered on him. Too close to
+// an edge for the boxes to fit around him? He slides away from it first (event menus too), so he's
+// always in the middle of his answers. He unfreezes when the question closes.
 // Pass onCancel to let a click away cancel it (called after the boxes go back); without it the
 // menu doesn't catch clicks at all (they go through to the desktop).
 // Used by events/invite.js and events/constellation.js (the star quiz).
 // DevTools: starby.dialogue() opens it, starby.dialogue('settings') opens a node directly.
 import { TREE } from './tree.js';
 import { requestGame } from '../events/games.js';
-import { strikePose } from '../behaviors/mood.js';
+import { strikePose, requestMood } from '../behaviors/mood.js';
+import { burstStarbits } from '../behaviors/starbits.js';
+import { tellChatSecret } from '../events/secret.js';
 import { TICK_SECONDS } from '../core/clock.js';
 import { createTalkbox, loadTalkbox, talkboxReady, takeSpeech, releaseSpeech, onSpeechBubbleShown } from '../talkbox.js';
+import { SPEECH_SIZE } from '../bubble.js';
 import { sfx } from '../../shared/sfx.js';
+import { menuScale, chatScale, fontScale } from '../uiScale.js';
+import { fillName } from '../userName.js';
+import { cancelJump } from '../behaviors/motion.js';
 
 // ---- Tuning ----
 export const MAX_OPTIONS = 6; // answers per node (tree.js keeps to this; extras are dropped)
@@ -71,6 +82,7 @@ let secretClicks = 0;
 let lastSecretAt = -Infinity;
 const ROOM_SPEED = 18; // how snappily he slides away from an edge (approach rate)
 const ROOM_MAX_MS = 450; // ...and the longest that may take before the boxes burst anyway
+const FREEZE_LEAD_MS = 180; // he freezes and settles this long BEFORE a question's boxes pop out
 const IN_MS = 230; // burst out: each box flies to its spot with a little overshoot
 const STAGGER_MS = 28; // ...one after another
 const OUT_MS = 150; // unpicked boxes snapping back into him
@@ -85,8 +97,21 @@ const BOIL_GRAIN = 0.04; // noise frequency: lower = broader, gentler waves
 // The button art (1871×687) has ~55px of empty margin, then the hand-drawn border, then the flat
 // fill from ~120px in: slice there, so the edges keep their look and the fill stretches.
 const SLICE = 120;
-const TALK_FONT = 21; // px, his line in the dialogue
-const TALK_MAX = 280; // px: his line wraps past this
+// His line in the dialogue: the SAME text size, wrap width and padding as his left-click speech
+// bubble (../bubble.js SPEECH_SIZE), so both look equally big. (Was 21px / 280px / 16×9 padding,
+// bigger than the speech bubble.) Both are then scaled by Chat size + Font size.
+const TALK_FONT = SPEECH_SIZE.fontSize; // px
+const TALK_MAX = SPEECH_SIZE.maxText; // px: his line wraps past this
+// Chat stage directions (tree.js `spin`, `more`, answer-less nodes):
+const SPIN_TURN_S = 0.32; // seconds per quick spin (2 spins = 0.64s...)
+const SPIN_LEAD_S = 0.35; // his line shows this long before he starts spinning
+const BEAT_HOLD_S = 0.6; // after a node's last spin, before it closes / the answers burst
+// pet.js FREEZE_SETTLE (1/s): applyFreeze eases pet.freeze.rotation back to 0 every frame AFTER
+// watchFrame runs, so a spin pre-scales the angle by exactly that much to land where it should.
+// (If pet.js changes its value, a spin just looks a little softer mid-turn; it still ends upright.)
+const FREEZE_SETTLE = 30;
+// How long a line stays up before the next one replaces it (tree.js `more`), in seconds.
+const readFor = (text) => Math.max(1.6, Math.min(5, 0.9 + 0.055 * String(text).length));
 
 // Events and what a right-click does during them.
 // hoop-shot: right-drag is its slingshot (hoopShot.js also swallows right-clicks while it runs).
@@ -104,12 +129,19 @@ let ext = null; // how far the whole layout reaches from his middle: { left, rig
 let open = null; // { id, event }: node showing, and the event running when it opened
 let room = null; // { x, y, until }: sliding him away from an edge before the burst
 let froze = false; // we put him in 'dialogue' mode (and must hand him back)
+// px from his middle the side boxes must stay clear of, on BOTH sides (so he stays centered):
+// an event menu's `clearX`, e.g. events/friend.js keeps the boxes off the friend holding his hand.
+let sideClear = 0;
 let quietFor = 0;
 let boilTimer = null;
 let ctxRef = null;
 let catcher = null; // full-screen click catcher behind the boxes (see 'click away' above)
 let catching = false;
 let armed = null; // the box (or 'away' = the catcher) pressed and not released yet
+// A node's stage directions, played before its answers burst (see playStage):
+// { steps: [{ kind: 'line'|'spin', ... }], i, nextAt, node, sayPopped }
+let stage = null;
+let spin = null; // { start, dur, turns } (ms): spinning him on the spot while frozen
 // While open, his ctx.say lines land here (replacing his line) instead of a second bubble.
 const takeLine = (text) => { if (ctxRef && open && say) replaceLine(ctxRef, text, true); };
 // While an EVENT menu is open (the star quiz's question, a game invite) his line belongs to the event:
@@ -150,8 +182,8 @@ function injectStyles() {
       filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.28));
     }
     .dlg-say {
-      max-width: 320px; padding: 17px 24px 19px; isolation: isolate; text-align: center; text-transform: lowercase;
-      font-size: 20px; font-weight: 700; line-height: 1.25; transform-origin: 50% 100%;
+      max-width: calc(320px * var(--font-scale, 1)); padding: 17px 24px 19px; isolation: isolate; text-align: center; text-transform: lowercase;
+      font-size: calc(20px * var(--font-scale, 1)); font-weight: 700; line-height: 1.25; transform-origin: 50% 100%;
     }
     .dlg-frame {
       position: absolute; inset: 0; z-index: -1; pointer-events: none;
@@ -162,7 +194,7 @@ function injectStyles() {
     .dialogue-option {
       position: relative; isolation: isolate; display: block; cursor: pointer;
       border: 0; background: none; margin: 0; padding: 12px 21px 13px;
-      font: inherit; font-size: 18.5px; font-weight: 700; color: var(--dialogue-yellow);
+      font: inherit; font-size: calc(18.5px * var(--font-scale, 1)); font-weight: 700; color: var(--dialogue-yellow);
       text-align: center; white-space: nowrap; transition: transform 110ms ease-out;
       text-transform: lowercase; /* every choice is lowercase (tree, invites, quiz answers) */
     }
@@ -275,7 +307,7 @@ function layout(ctx) {
     const row = Math.floor(i / 2);
     const side = i % 2 ? 1 : -1;
     const y = (row - (pairs - 1) / 2) * rowStep;
-    let out = S / 2 + GAP + (pairs - 1 - row) * FAN;
+    let out = Math.max(S / 2, sideClear) + GAP + (pairs - 1 - row) * FAN;
     if (y - b.h / 2 < sayBottom && y + b.h / 2 > sayTop) out = Math.max(out, clear);
     b.slot = { x: side * (out + b.w / 2), y };
   }
@@ -296,6 +328,41 @@ function layout(ctx) {
   left = Math.max(left, say.w / 2 - say.slot.x);
   right = Math.max(right, say.slot.x + say.w / 2);
   ext = { left, right, top: -top, bottom };
+}
+
+// Answers never cover him (layout keeps every box outside his body) and never run off the screen:
+// fitCenter slides him so the whole horseshoe fits, but if it's simply WIDER than the screen
+// (long labels, a big Menu size, a small display), sliding can't help. Then the boxes reaching too
+// far get a max width so their label wraps onto two lines (taller, narrower), and it's laid out again.
+const MIN_WRAP_W = 120; // px on screen: never squeeze a box narrower than this
+function fitOnScreen(ctx) {
+  const a = ctx.area();
+  const avail = a.right - a.left - 2 * EDGE;
+  for (let pass = 0; pass < 3; pass++) {
+    layout(ctx);
+    if (ext.left + ext.right <= avail + 0.5) return;
+    // How far each side may reach from his middle: the longer side gives way first.
+    let capL; let capR;
+    if (ext.left > avail / 2 && ext.right > avail / 2) { capL = avail / 2; capR = avail / 2; }
+    else if (ext.left > ext.right) { capR = ext.right; capL = avail - ext.right; }
+    else { capL = ext.left; capR = avail - ext.left; }
+    const sideCount = Math.floor(boxes.length / 2) * 2;
+    let changed = false;
+    boxes.forEach((b, i) => {
+      const side = i < sideCount;
+      const reach = side ? Math.abs(b.slot.x) + b.w / 2 : b.w / 2;
+      const cap = side ? (b.slot.x < 0 ? capL : capR) : Math.min(capL, capR);
+      if (reach <= cap + 0.5) return;
+      const w = Math.max(MIN_WRAP_W, b.w - (reach - cap) * (side ? 1 : 2));
+      if (w >= b.w - 0.5) return;
+      b.el.style.maxWidth = `${(w / menuScale()).toFixed(1)}px`; // (natural px: drawn scaled by Menu size)
+      b.el.firstChild.style.whiteSpace = 'normal';
+      measure(b);
+      changed = true;
+    });
+    if (!changed) return;
+  }
+  layout(ctx);
 }
 
 // Where his middle must be for everything to fit on screen (or as close as it gets).
@@ -342,7 +409,8 @@ const resolve = (ctx, line) => {
 function makeSay() {
   const base = { w: 0, h: 0, slot: { x: 0, y: 0 }, from: { x: 0, y: 0 }, kind: 'wait', start: 0, dur: 0, tailFrac: 0.5 };
   if (talkboxReady()) {
-    const tb = createTalkbox({ fontSize: TALK_FONT, maxText: TALK_MAX, padX: 16, padY: 9, className: 'dlg-slot' }); // not a button: clicking it = clicking away
+    const fs = fontScale(); // Font size setting: bigger text, wraps proportionally wider
+    const tb = createTalkbox({ fontSize: TALK_FONT * fs, maxText: TALK_MAX * fs, padX: SPEECH_SIZE.padX, padY: SPEECH_SIZE.padY, className: 'dlg-slot' }); // not a button: clicking it = clicking away
     root.appendChild(tb.el);
     return { ...base, el: tb.el, tb, talk: true };
   }
@@ -357,6 +425,7 @@ function makeSay() {
 }
 
 function setSayText(ctx, text) {
+  text = fillName(text); // "{name}" → what he calls you (../userName.js)
   if (say.talk && say.tb.setText(text)) {
     say.tailFrac = say.tb.tailFrac;
     say.el.style.transformOrigin = `${(say.tailFrac * 100).toFixed(1)}% 100%`; // pops from the tail
@@ -391,29 +460,46 @@ function makeBox(ctx, option, from) {
   return b;
 }
 
-const measure = (b) => { b.w = b.el.offsetWidth; b.h = b.el.offsetHeight; };
+// Settings → UI (../uiScale.js): each box is laid out at its natural size (bw × bh) and scaled
+// when drawn: his line by Chat size, the answers by Menu size. w × h = its size on screen, which
+// is what the layout works with. (Font size is applied before measuring: --font-scale, TALK_FONT.)
+const scaleOf = (b) => (b === say ? chatScale() : menuScale());
+const measure = (b) => {
+  const s = scaleOf(b);
+  b.bw = b.el.offsetWidth;
+  b.bh = b.el.offsetHeight;
+  b.w = b.bw * s;
+  b.h = b.bh * s;
+};
 
 // Show node `id`; its boxes burst out from `origin` (an offset from his middle).
 // `id` is a node id in TREE, or a node object (event menus: { line, options, menu: true }).
 function showNode(ctx, id, origin = { x: 0, y: 0 }) {
+  const first = !open; // a question just opening (not the next node after an answer)
+  const from = open ? open.id : null; // the node we came from (tree.js options functions get it)
   const node = typeof id === 'string' ? TREE[id] : id;
   if (!node) { close(ctx); return; }
   if (typeof id !== 'string') id = node.id || 'menu';
-  let options = (node.options || []).filter((o) => !o.show || o.show(ctx));
+  stage = null;
+  spin = null;
+  const all = typeof node.options === 'function' ? node.options(ctx, from) : node.options || [];
+  let options = all.filter((o) => !o.show || o.show(ctx));
   if (options.length > MAX_OPTIONS) {
     console.warn(`dialogue: node '${id}' has ${options.length} answers; only ${MAX_OPTIONS} fit (tree.js)`);
     options = options.slice(0, MAX_OPTIONS);
   }
+  root.style.setProperty('--font-scale', String(fontScale())); // Font size setting (the CSS above)
+  sideClear = node.clearX || 0;
   if (!say) say = makeSay();
   setSayText(ctx, resolve(ctx, node.line));
   // prompt.mp3: he's asking you something (every dialogue step, and event menus like
   // "wanna play?" via showMenu, all come through here).
   sfx.play('prompt');
   // A face to make while he says it (tree.js `pose`), e.g. really winking on "*wink*".
-  if (node.pose) {
-    const pose = typeof node.pose === 'string' ? { face: node.pose } : node.pose;
-    strikePose(ctx, pose.face, pose.for || POSE_FOR);
-  }
+  if (node.pose) strikePoses(ctx, node.pose);
+  // Stage directions (tree.js `spin` / `more`, or a node with no answers): played before the
+  // answers burst, or before it closes on its own. See playStage.
+  if (!node.menu && (node.spin || node.more?.length || !options.length)) stage = buildStage(ctx, node, options.length > 0);
   boxes.push(...options.map((o) => makeBox(ctx, o, origin)));
   const fresh = boxes.filter((b) => b.kind === 'wait');
   // Measure (they're laid out but invisible), then place everything.
@@ -421,27 +507,122 @@ function showNode(ctx, id, origin = { x: 0, y: 0 }) {
   for (const b of fresh) measure(b);
   const live = boxes;
   boxes = fresh; // layout only the new node's boxes...
-  layout(ctx);
+  fitOnScreen(ctx); // (lays them out; wraps long labels if the horseshoe is wider than the screen)
   boxes = live; // ...keep the leaving ones animating
   open = { id, event: open ? open.event : ctx.activeEvent(), menu: Boolean(node.menu) };
   quietFor = 0;
-  // Too close to an edge? Slide him away first (only if he's ours to move), then burst.
+  // Freeze first (see FROZEN WHILE ASKING). Too close to an edge? Slide him away so the boxes fit
+  // around him, then burst; either way not before he's had FREEZE_LEAD_MS to settle.
+  if (first) freeze(ctx);
+  const now = performance.now();
+  const lead = first ? FREEZE_LEAD_MS : 0;
   const c = centerOf(ctx.pet);
   const fit = fitCenter(ctx, c);
-  if ((froze || ctx.pet.dialogueHold) && Math.hypot(fit.x - c.x, fit.y - c.y) > 1) {
-    room = { x: fit.x - ctx.pet.size / 2, y: fit.y - ctx.pet.size / 2, until: performance.now() + ROOM_MAX_MS };
+  if (Math.hypot(fit.x - c.x, fit.y - c.y) > 1) {
+    room = { x: fit.x - ctx.pet.size / 2, y: fit.y - ctx.pet.size / 2, until: now + Math.max(ROOM_MAX_MS, lead), notBefore: now + lead };
+  } else if (lead) {
+    room = { x: ctx.pet.x, y: ctx.pet.y, until: now + lead, notBefore: now + lead };
   } else {
-    burst(performance.now());
+    arrive(now);
   }
 }
 
-function burst(now) {
+// He's in place (slid away from the edge, settled): burst the answers, or start the stage directions.
+function arrive(now) {
+  if (!stage) { burst(now); return; }
+  room = null;
+  setKind(say, 'in', now, SAY_MS, { from: { ...say.slot } }); // his line pops first
+  stage.nextAt = now + stage.steps[0].hold * 1000;
+  stage.started = true;
+}
+
+// ---- Stage directions (a chat node's `spin` / `more`) ----
+// Steps: his line, then `spin` quick turns, then each `more` line (replacing the last, with its own
+// face). Each waits its `hold` (seconds). Then the answers burst; a node with no answers closes
+// instead, running its `then` action and showing its `endPose` (e.g. falls asleep, winks).
+function buildStage(ctx, node, hasOptions) {
+  const steps = [{ kind: 'line', text: null }]; // (the node's own line, already in the talkbox)
+  if (node.spin) steps.push({ kind: 'spin', turns: node.spin });
+  for (const m of node.more || []) steps.push({ kind: 'line', text: resolve(ctx, m.line), pose: m.pose });
+  steps.forEach((s, i) => {
+    const next = steps[i + 1];
+    const last = !next;
+    if (s.kind === 'spin') s.hold = s.turns * SPIN_TURN_S + (last && !hasOptions ? BEAT_HOLD_S : 0.12);
+    else if (next?.kind === 'spin') s.hold = SPIN_LEAD_S;
+    else if (last && hasOptions) s.hold = 0;
+    else s.hold = readFor(s.text ?? resolve(ctx, node.line));
+  });
+  return { steps, i: 0, nextAt: Infinity, started: false, node, hasOptions };
+}
+
+function playStage(ctx, now) {
+  if (!stage?.started || now < stage.nextAt) return;
+  stage.i += 1;
+  const step = stage.steps[stage.i];
+  if (!step) { // done
+    const { node, hasOptions } = stage;
+    stage = null;
+    if (hasOptions) { burst(now, false); return; }
+    close(ctx);
+    runAction(ctx, node.then);
+    if (node.endSay) ctx.say(node.endSay, sayMs(node.endSay));
+    if (node.endPose) strikePoses(ctx, node.endPose);
+    return;
+  }
+  if (step.kind === 'spin') spin = { start: now, dur: step.turns * SPIN_TURN_S * 1000, turns: step.turns };
+  else {
+    replaceLine(ctx, step.text, true);
+    if (step.pose) strikePoses(ctx, step.pose);
+  }
+  stage.nextAt = now + step.hold * 1000;
+}
+
+// Spin him on the spot while frozen (pet.freeze.rotation; see FREEZE_SETTLE above).
+function playSpin(ctx, now, dt) {
+  const fz = ctx.pet.freeze;
+  if (!spin || !fz) return;
+  const p = clamp01((now - spin.start) / spin.dur);
+  if (p >= 1) {
+    fz.rotation = 0;
+    fz.squash = 0.86; // a little "ta-da" squish (settles by itself)
+    spin = null;
+    return;
+  }
+  const turned = spin.turns * 2 * Math.PI * (0.5 - 0.5 * Math.cos(Math.PI * p));
+  fz.rotation = turned * Math.exp(FREEZE_SETTLE * (dt || 0.016));
+}
+
+// A face, or a list of faces one after another: 'wink', { face, for }, [{ face: 'spittle', for: 1.92 }, 'playful'].
+function strikePoses(ctx, pose) {
+  const list = (Array.isArray(pose) ? pose : [pose]).map((p) => (typeof p === 'string' ? { face: p } : p));
+  let at = 0;
+  for (const p of list) {
+    const secs = p.for || POSE_FOR;
+    if (at === 0) strikePose(ctx, p.face, secs);
+    else ctx.after(at, () => strikePose(ctx, p.face, secs), 'dialogue pose');
+    at += secs;
+  }
+}
+
+// Long goodbye lines stay up long enough to read.
+const sayMs = (text) => Math.max(2200, Math.round(readFor(text) * 1000) + 600);
+
+// Hold him still where he is (pet.js applies pet.freeze every frame); hops / squash / tilt settle.
+function freeze(ctx) {
+  const { pet } = ctx;
+  cancelJump();
+  const tilt = Math.atan2(Math.sin(pet.rotation || 0), Math.cos(pet.rotation || 0)); // (after a spin: the short way upright)
+  pet.freeze = { x: pet.x, y: pet.y, bob: pet.bob || 0, squash: pet.squash || 1, rotation: tilt };
+}
+
+// popSay = false: his line is already up (stage directions showed it first).
+function burst(now, popSay = true) {
   room = null;
   let i = 0;
   for (const b of boxes) {
     if (b.kind === 'wait') setKind(b, 'in', now + STAGGER_MS * i++, IN_MS);
   }
-  setKind(say, 'in', now, SAY_MS, { from: { ...say.slot } });
+  if (popSay) setKind(say, 'in', now, SAY_MS, { from: { ...say.slot } });
 }
 
 // ---- Open / pick / close ----
@@ -468,7 +649,8 @@ function openDialogue(ctx, id = null) {
   root.style.display = '';
   startBoil();
   open = null;
-  const node = id || (active && !CALM.includes(active) ? 'busy' : 'start');
+  // Focus mode has its own menu (tree.js 'focus'); games / sky events get 'busy'.
+  const node = id || (active === 'focus' ? 'focus' : active && !CALM.includes(active) ? 'busy' : 'start');
   showNode(ctx, node);
   takeSpeech(takeLine); // his speech bubble goes away; new lines come here
   setCatching(ctx, true); // a click anywhere else cancels
@@ -495,6 +677,15 @@ function choose(ctx, picked) {
     option.onPick();
     return;
   }
+  if (option.secret) {
+    // tree.js `secret`: the boxes go away, he does the secret lean-in (events/secret.js) with this
+    // text, and when he's back to normal size the chat opens again at `next`. If the secret can't
+    // run right now (hushed, another event), it just goes straight to `next`.
+    const { lead, text, next } = option.secret;
+    close(ctx, picked);
+    if (!tellChatSecret(ctx, { lead, text, then: () => openDialogue(ctx, next) })) openDialogue(ctx, next);
+    return;
+  }
   if (option.next) {
     const origin = { ...stateOf(picked, now) };
     retire(picked, now);
@@ -504,16 +695,21 @@ function choose(ctx, picked) {
   }
   close(ctx, picked); // hand him back first, so an event (game, focus) can take him
   runAction(ctx, option.action);
-  if (option.say) ctx.say(option.say, 2200);
+  const line = typeof option.say === 'function' ? option.say(ctx) : option.say; // (a function: picked each time)
+  if (line) ctx.say(line, sayMs(line));
+  if (option.pose) strikePoses(ctx, option.pose); // the face he makes saying it (tree.js)
 }
 
 function close(ctx, picked = null) {
   if (!open) return;
   open = null;
+  stage = null;
+  if (spin) { spin = null; ctx.pet.rotation = 0; } // (closed mid-spin: upright again)
   releaseSpeech(takeLine); // lines go back to his speech bubble
   releaseSpeech(dropLine); // (an event menu held it)
   setCatching(ctx, false); // clicks go to the desktop again
   room = null;
+  ctx.pet.freeze = null; // he can move again
   const now = performance.now();
   retire(picked, now);
   if (say && say.kind !== 'out') {
@@ -548,6 +744,10 @@ function runAction(ctx, action) {
   else if (action.startsWith('game:')) {
     if (active === 'focus') ctx.stopEvent('done'); // asked to play: focus time's over
     requestGame(ctx, action.slice(5));
+  } else if (action.startsWith('starbits:')) {
+    burstStarbits(ctx, Number(action.slice(9)) || 1); // a ring of starbits out of him (Settings can switch drops off)
+  } else if (action === 'sleep') {
+    requestMood(ctx, 'sleepy', 'dozed off mid-chat'); // asleep right here (drifts down to his nap spot, mood.js)
   } else if (action.startsWith('starby:')) {
     const [fn, ...args] = action.slice(7).split(':');
     if (typeof window.starby?.[fn] === 'function') window.starby[fn](...args);
@@ -555,9 +755,33 @@ function runAction(ctx, action) {
 }
 
 // ---- Drawing ----
-function draw(b, anchor, now) {
+function draw(b, anchor, now, area) {
   const st = stateOf(b, now);
-  b.el.style.transform = `translate(${(anchor.x + st.x - b.w / 2).toFixed(1)}px, ${(anchor.y + st.y - b.h / 2).toFixed(1)}px) scale(${st.s.toFixed(3)})`;
+  // Scaled around its transform-origin (answers: middle; his line: the tail, so it pops from there).
+  // At its UI scale u its middle must land on anchor + (st.x, st.y): translate by that, minus the
+  // origin, minus u × (middle − origin). The animation's own scale (st.s) goes on top, around the origin.
+  const u = scaleOf(b);
+  const bw = b.bw ?? b.w;
+  const bh = b.bh ?? b.h;
+  const ox = (b === say ? say.tailFrac : 0.5) * bw;
+  const oy = (b === say ? 1 : 0.5) * bh;
+  let tx = anchor.x + st.x - ox - u * (bw / 2 - ox);
+  let ty = anchor.y + st.y - oy - u * (bh / 2 - oy);
+  // Never past the screen's edge, not even for a frame: the burst overshoots its spot (easeOutBack)
+  // and his line pops a little bigger than it ends up, so a box resting near an edge would poke past
+  // it mid-animation. Its real on-screen box is translate + origin × (1 − scale): keep that inside.
+  if (area) {
+    const k = st.s * u;
+    const keep = (t, o, size, lo, hi) => {
+      const from = t + o * (1 - k);
+      const len = size * k;
+      if (len > hi - lo) return t; // (bigger than the screen: nothing to do)
+      return t + Math.max(0, lo - from) - Math.max(0, from + len - hi);
+    };
+    tx = keep(tx, ox, bw, area.left + 1, area.right - 1);
+    ty = keep(ty, oy, bh, area.top + 1, area.bottom - 1);
+  }
+  b.el.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${(st.s * u).toFixed(3)})`;
   b.el.style.opacity = st.o.toFixed(3);
   // Clickable once it's (nearly) in place; never while flying back in.
   const clickable = b !== say && (b.kind === 'shown' || (b.kind === 'in' && st.p > 0.6));
@@ -568,16 +792,18 @@ function draw(b, anchor, now) {
 
 // ---- Event menus (see the header) ----
 /** Show an event's choices like the dialogue: his `line` in a talkbox, `options` bursting out. */
-export function showMenu(ctx, { line, options, onCancel = null }) {
+// clearX (optional): px from his middle the side boxes must start past, on both sides (something
+// standing next to him, like his friend). He stays centered between them.
+export function showMenu(ctx, { line, options, onCancel = null, clearX = 0 }) {
   if (!root) build(ctx);
   clearAll();
   if (froze && ctx.pet.mode === 'dialogue') ctx.pet.mode = 'idle'; // (the player's dialogue was open)
-  froze = false; // the event owns him: never move him (fitCenter shifts the boxes instead)
+  froze = false; // the event owns him (but the question still freezes him and may slide him off an edge)
   room = null;
   root.style.display = '';
   startBoil();
   open = null;
-  showNode(ctx, { line, options: options.slice(0, MAX_OPTIONS), menu: true });
+  showNode(ctx, { line, options: options.slice(0, MAX_OPTIONS), menu: true, clearX });
   open.onCancel = onCancel;
   takeSpeech(dropLine); // other speech can't talk over the event's question (see dropLine)
   if (onCancel) setCatching(ctx, true); // click away = cancel; otherwise clicks pass through
@@ -600,6 +826,10 @@ function replaceLine(ctx, text, pop) {
   boxes = all;
   if (pop && say.kind === 'shown') setKind(say, 'in', performance.now(), SAY_MS, { from: { ...say.slot } });
 }
+
+/** True while his menu is up (the player's right-click dialogue or an event's question). He's held
+ *  still then, so things he'd do on his own (an event starting, the daily gift) wait until it closes. */
+export const isDialogueOpen = () => Boolean(open);
 
 /** Close whatever is open (the player's dialogue or an event menu), e.g. when the app quits. */
 export function closeDialogue(ctx) {
@@ -626,6 +856,7 @@ export const dialogue = {
     // drag.js turns a right-click on him into this event (instead of the old native menu).
     ctx.petEl.addEventListener('pet:right-clicked', (e) => {
       if (open?.menu) return; // an event is asking you something: answer with the boxes
+      if (ctx.pet.hiding) return; // he's hiding (asteroid shuffle, hide and seek): the boxes would give him away
       // HIDDEN DEVELOPER MENU: Shift+right-click him SECRET_CLICKS times in a row (each within
       // SECRET_GAP of the last) → the 'dev' node (tree.js: admin settings, sky events...). Shift
       // right-clicks never open the normal dialogue, so the menu stays out of sight.
@@ -667,23 +898,45 @@ export const dialogue = {
     const now = performance.now();
     const { pet } = ctx;
     if (room) {
+      // Frozen: move the frozen spot (pet.js puts him there every frame).
+      const spot = pet.freeze || pet;
       const k = Math.min(1, (dt || 0.016) * ROOM_SPEED);
-      pet.x += (room.x - pet.x) * k;
-      pet.y += (room.y - pet.y) * k;
-      if (Math.hypot(room.x - pet.x, room.y - pet.y) < 1.5 || now >= room.until) {
-        pet.x = room.x;
-        pet.y = room.y;
-        burst(now);
+      spot.x += (room.x - spot.x) * k;
+      spot.y += (room.y - spot.y) * k;
+      const there = Math.hypot(room.x - spot.x, room.y - spot.y) < 1.5;
+      if ((there && now >= (room.notBefore || 0)) || now >= room.until) {
+        spot.x = room.x;
+        spot.y = room.y;
+        arrive(now);
+      }
+      pet.x = spot.x;
+      pet.y = spot.y;
+    } else if (open && ext && pet.freeze) {
+      // Already open, and his line just changed (an event's setMenuLine / a new line replacing his):
+      // a longer line can make the layout reach past an edge. The boxes are drawn where everything
+      // fits (fitCenter below), so slide him there too: he stays in the middle of his answers and
+      // the bubble's tail stays on him.
+      const c = centerOf(pet);
+      const fit = fitCenter(ctx, c);
+      if (Math.hypot(fit.x - c.x, fit.y - c.y) > 0.5) {
+        const k = Math.min(1, (dt || 0.016) * ROOM_SPEED);
+        pet.freeze.x += (fit.x - c.x) * k;
+        pet.freeze.y += (fit.y - c.y) * k;
+        pet.x = pet.freeze.x;
+        pet.y = pet.freeze.y;
       }
     }
+    playStage(ctx, now);
+    playSpin(ctx, now, dt);
     const c = centerOf(pet);
     const anchor = ext ? fitCenter(ctx, c) : c;
+    const area = ctx.area();
     boxes = boxes.filter((b) => {
-      if (!draw(b, anchor, now)) return true;
+      if (!draw(b, anchor, now, area)) return true;
       b.el.remove();
       return false;
     });
-    if (say && draw(say, anchor, now)) {
+    if (say && draw(say, anchor, now, area)) {
       if (say.tb) say.tb.remove(); else say.el.remove();
       say = null;
     }

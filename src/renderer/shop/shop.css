@@ -2,7 +2,8 @@
    Art used: assets/backgrounds/shop.png (the whole window: frame, "SHOP" title, starry panel),
    assets/menuIcons/x-*.png (close), assets/starbits/cluster.png (starbit icon).
    Window frame, font, close button and panel placement: ../shared/menuFrame.css.
-   Everything else is flat UI chrome (boxes, text, ▲ ▼ glyphs). */
+   assets/menuIcons/yellow-square-*.png (category and item boxes), button-tan-*.png (Back).
+   Everything else is flat UI chrome (text, layout). */
 
 :root {
   --display-bg: #51515154;
@@ -20,7 +21,8 @@
 }
 
 body {
-  background-image: url('../../../assets/backgrounds/shop.png');
+  /* shop.png is drawn by .frame-art instead, so the space can sit under it. */
+  background-image: none;
   color: var(--ink);
   user-select: none;
 }
@@ -37,33 +39,90 @@ button {
   overflow: hidden;
 }
 
-/* Left: wallet, display box, Buy/Equip. Fixed: never scrolls (the star stands in the box).
+/* Left: display box, Buy/Equip. Fixed: never scrolls (the star stands in the box).
    26px from the panel's left edge = the right side's 10px gap + 6px scrollbar + 10px padding,
    so the content is evenly spaced from both edges. */
 .left {
-  padding: 14px 0 0 26px;
+  /* 94px at normal Font size (team request); less at bigger sizes so the button still fits. */
+  padding: calc(94px - 40px * (var(--font-scale, 1) - 1)) 0 0 26px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
 }
 
+/* "SHOP" window title: plain yellow text in the title band, centered on the close X's middle
+   (../shared/menuFrame.css .close-button: top 6.6%, 36px tall) and as far from the left edge as
+   the X is from the right (7.5%). Part of the drag handle, so dragging it moves the window. */
+body.menu-window .shop-title {
+  position: fixed;
+  top: calc(6.6% + 18px);
+  left: 7.5%;
+  /* -50% centers the line box; +0.045em moves the capitals' ink (Pangolin sits them a bit high
+     in the line) down onto the X's middle; -0.6px matches the X art's ink, which sits slightly
+     above its box's middle. */
+  transform: translateY(calc(-50% + 0.045em - 0.6px));
+  z-index: 3;
+  margin: 0;
+  color: var(--yellow);
+  font-size: calc(60px * var(--font-scale, 1));
+  font-weight: normal;
+  line-height: 1;
+  -webkit-text-stroke: 0;
+  pointer-events: none;
+}
+
 /* All buttons below are drawn with the team's art (assets/menuIcons/button-*.png), stretched to
    the button's box. Hover files are preloaded in index.html so swapping never flickers. */
 .wallet {
+  /* In the title band, just left of the close X (../shared/menuFrame.css .close-button: fixed,
+     top 6.6%, right 7.5%, 40×36). Plain text, no box: centered on the X's middle (its top + 18px),
+     in the same units, so they line up at any window/UI size.
+     Not clickable: it's part of the window's drag area, so grabbing your starbit total drags the
+     shop like the rest of the title band. (Windows handles the mouse there, so no hover tooltip.) */
+  position: fixed;
+  top: calc(6.6% + 18px);
+  right: calc(7.5% + 40px + 50px); /* a bit left of the X */
+  transform: translateY(-50%);
+  line-height: 1;
+  z-index: 3;
+  -webkit-app-region: drag;
+  pointer-events: none;
+  user-select: none;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-width: 118px;
-  height: 42px; /* art ratio ~2.7:1 */
-  padding: 0 18px;
-  background: url('../../../assets/menuIcons/button-idle.png') center / 100% 100% no-repeat;
-  color: var(--yellow); /* light text on the dark purple art */
-  font-size: 24px;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  color: var(--yellow); /* light text on the purple title band */
+  font-size: calc(40px * var(--font-scale, 1));
   font-weight: 700;
 }
 .wallet .starbit-icon {
-  width: 24px;
-  height: 24px;
+  width: 40px;
+  height: 40px;
+}
+
+/* STARBIT NUMBERS (the wallet's count and each item's price) stay in "Sour Gummy", the font they
+   had before the shop moved to Pangolin (../shared/menuFrame.css). Sour Gummy has real bold
+   weights, so these turn off menuFrame's Pangolin outline and use font-weight instead. */
+@font-face {
+  font-family: 'Sour Gummy';
+  src: local('Sour Gummy'), url('../../../assets/fonts/SourGummy.ttf') format('truetype');
+  font-weight: 100 900;
+  font-display: swap;
+}
+body.menu-window #balance,
+body.menu-window .price {
+  /* (body.menu-window: to outrank menuFrame's `body.menu-window *` outline rule) */
+  font-family: 'Sour Gummy', 'Segoe UI', system-ui, sans-serif;
+  -webkit-text-stroke: 0;
+}
+#balance {
+  font-weight: 700; /* as before */
+}
+
+body.menu-window .price {
+  font-weight: 700;
 }
 
 .starbit-icon {
@@ -73,12 +132,36 @@ button {
   flex: none;
 }
 
+/* Starby stands centered in this box (shop.js reports where it is, wherever it ends up). Big gaps
+   above and below it (here and on .action-button) leave room for Starby spilling out of it: at the
+   biggest "Starby size" (150px) with a small UI size (75%), the page shows at 0.6× (MENU_SCALE 0.8 ×
+   0.75), so the box is only ~97px tall on screen and he sticks out ~27px top and bottom (~45px of
+   page space), which used to cover the wallet and the Buy/Equip button. */
 .display-box {
   width: 220px;
   height: 162px;
-  margin-top: 12px;
+  /* 44px at normal Font size, less at bigger sizes so the name, button and price under it fit. */
+  margin-top: calc(44px - 28px * (var(--font-scale, 1) - 1));
   /*border: 1.5px solid var(--outline);*/
   /*background: var(--display-bg);*/
+}
+
+/* The selected item's name, centered above Buy / Equip: plain yellow text (no bold, outline or
+   underline). Its 30px top margin plus the button's 4px keeps the old
+   gap below the display box: room for a big Starby (see .display-box). One line high even when
+   empty, so the button never moves. */
+/* The clicked item's name (above Buy / Equip): yellow with the heavy dark outline, like the
+   category titles (the #title-outline filter in index.html). */
+.selected-name {
+  filter: url(#title-outline);
+  width: 220px;
+  min-height: 1.15em;
+  margin: calc(30px - 28px * (var(--font-scale, 1) - 1)) 0 0; /* less at big Font sizes (see .display-box) */
+  color: var(--yellow);
+  font-size: calc(26px * var(--font-scale, 1));
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 /* Buy / Equip. States set by renderAction() in shop.js:
@@ -86,30 +169,43 @@ button {
      .grey   not enough       → white art (white-dark on hover); still clickable, Starby explains
      .equip  owned, not worn  → white art (white-dark on hover)
      .done   already wearing  → white art, faded, no hover */
+/* Sized with Settings → UI → Font size (--font-scale, 0.75–1.5, see ../shared/menuZoom.js): the
+   whole button scales with its text, keeping the art's ~2.8:1 shape, so "Equipped" / "Take off"
+   never spill out of the drawn border. At the largest font it's 195px wide: still inside the 220px
+   display box it's centered under. */
 .action-button {
+  --btn-scale: var(--font-scale, 1);
+  /* Bigger Buy button (team request); capped at the 220px box width so it never runs into the grid. */
+  --btn-w: min(220px, calc(176px * var(--btn-scale)));
   align-self: flex-start;
-  margin: 16px 0 0 45px; /* centered under the 220px box: (220 - 130) / 2 */
-  width: 130px;
-  height: 46px; /* art ratio ~2.4:1 */
-  padding: 0 0 2px;
+  margin: 4px 0 0;
+  /* Centered under the 220px box at any width ("Not Enough" + icon is wider than "Buy"). */
+  position: relative;
+  left: 110px;
+  transform: translateX(-50%);
+  min-width: var(--btn-w);
+  min-height: calc(62px * var(--btn-scale)); /* min-height: a label that still wraps makes it taller */
+  padding: calc(8px * var(--btn-scale)) calc(14px * var(--btn-scale)) calc(10px * var(--btn-scale)); /* inside the art's drawn border */
+  white-space: nowrap; /* one line: the button is as wide as the text needs */
+  line-height: 1.1;
   border: 0;
-  background: url('../../../assets/menuIcons/button-white-light.png') center / 100% 100% no-repeat;
+  background: url('../../../assets/shop-small/menuIcons/button-white-light.png') center / 100% 100% no-repeat;
   color: var(--ink);
-  font-size: 20px;
+  font-size: calc(26px * var(--font-scale, 1));
   font-weight: 800;
 }
 .action-button.buy {
-  background-image: url('../../../assets/menuIcons/button-green-idle.png');
+  background-image: url('../../../assets/shop-small/menuIcons/button-green-idle.png');
 }
 .action-button.buy:hover,
 .action-button.buy:focus-visible {
-  background-image: url('../../../assets/menuIcons/button-green-hover.png');
+  background-image: url('../../../assets/shop-small/menuIcons/button-green-hover.png');
 }
 .action-button.grey:hover,
 .action-button.grey:focus-visible,
 .action-button.equip:hover,
 .action-button.equip:focus-visible {
-  background-image: url('../../../assets/menuIcons/button-white-dark.png');
+  background-image: url('../../../assets/shop-small/menuIcons/button-white-dark.png');
 }
 .action-button.grey {
   color: #555555;
@@ -120,12 +216,15 @@ button {
   cursor: default;
 }
 
-/* Right: dropdown sections. This column scrolls; the yellow bar is its scrollbar. */
+/* Right: the category boxes, or one category's items. This column scrolls; the yellow bar is its scrollbar. */
 /* Scrollbar 10px in from the panel's right edge (margin-right). */
 .right {
-  overflow-y: scroll;
+  /* The scrollbar shows only when the boxes don't fit. The gutter keeps its 6px either way, so
+     the boxes don't shift sideways when it appears. */
+  overflow-y: auto;
+  scrollbar-gutter: stable;
   margin-right: 10px;
-  padding: 26px 8px 16px 6px; /* + .items' 2px right padding = 10px, matching the left side */
+  padding: 26px 8px 16px 6px; /* + the grids' 2px right padding = 10px, matching the left side */
 }
 
 .right::-webkit-scrollbar {
@@ -141,106 +240,300 @@ button {
   border-radius: 3px;
 }
 
-.section + .section {
-  margin-top: 6px;
-}
-
-/* "Colors ▲" / "Accessories ▼": click to open/close the list under it. */
-.section-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--yellow);
-  font-size: 28px;
-  font-weight: 800;
-  /* Dark outline (the art's border color) around the text, its underline and the ▲/▼ arrow:
-     a 1.5px shadow in 8 directions. */
-  --outline-dark: #2b2236;
-  text-shadow:
-    -1.5px -1.5px 0 var(--outline-dark), 0 -1.5px 0 var(--outline-dark), 1.5px -1.5px 0 var(--outline-dark),
-    -1.5px 0 0 var(--outline-dark), 1.5px 0 0 var(--outline-dark),
-    -1.5px 1.5px 0 var(--outline-dark), 0 1.5px 0 var(--outline-dark), 1.5px 1.5px 0 var(--outline-dark);
-}
-.section-toggle .label {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 3px;
-}
-.section-toggle .arrow {
-  font-size: 14px;
-}
-
-.items {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 10px 2px 8px 0;
-}
-.section.closed .items {
-  display: none;
-}
-
-/* Item rows: tan button art (button-tan-idle → button-tan-hover on hover). The selected row uses
-   the hover art plus a soft yellow glow that follows the art's hand-drawn edge. */
+/* Both pages are grids of boxes drawn with the team's square art (assets/menuIcons/yellow-square-*.png,
+   stretched to the box). Hover uses the hover art; selected gets a stroke (below). */
+.category-box,
 .item {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  height: 42px;
-  padding: 0 12px; /* clear of the art's drawn border */
   border: 0;
-  background: url('../../../assets/menuIcons/button-tan-idle.png') center / 100% 100% no-repeat;
+  background: url('../../../assets/shop-small/menuIcons/yellow-square-idle.png') center / 100% 100% no-repeat;
   color: var(--ink);
-  font-size: 18px; /* rows got narrower with the scroll spacing: longest names still fit */
-  text-align: left;
 }
+.category-box:hover,
+.category-box:focus-visible,
 .item:hover,
-.item:focus-visible,
-.item.selected {
-  background-image: url('../../../assets/menuIcons/button-tan-hover.png');
+.item:focus-visible {
+  background-image: url('../../../assets/shop-small/menuIcons/yellow-square-hover.png');
 }
-.item.selected {
-  filter: drop-shadow(0 0 3px var(--yellow)) drop-shadow(0 0 1px var(--yellow));
+/* Selected: the whole box drawn a little bigger (art and icon together), on top of its
+   neighbours. Each box sits in a cell (shop.js itemBox), so the grid layout doesn't change size. */
+.item-cell {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+.item-cell > .item {
+  position: relative;
+  width: 100%;
+  transition: transform 0.1s ease-out;
+}
+.item-cell.selected > .item {
+  transform: scale(1.14);
+  z-index: 1;
+}
+.item-cell.wide.selected > .item {
+  transform: scale(1.06); /* wide boxes: the same few px of growth as the squares */
 }
 
-/* Item art (team PNGs). Hidden when the file doesn't exist yet. */
-.item-icon {
-  width: 22px;
-  height: 22px;
-  object-fit: contain;
-  flex: none;
+/* Page 1: the category boxes, icon only (the name is the tooltip), two per row. */
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  padding: 8px 8px 10px 8px; /* room for the selected box, drawn a little bigger */
 }
-
-/* Color rows: a ★ glyph tinted with the item's color (set inline from shopCatalog.js).
-   Segoe UI Symbol has the glyph; Sour Gummy may not. */
-.color-star {
-  display: inline-flex;
+.category-box {
+  aspect-ratio: 1;
+  display: flex;
   align-items: center;
   justify-content: center;
-  font-family: 'Segoe UI Symbol', 'Segoe UI', sans-serif;
-  font-size: 20px;
-  line-height: 1;
-  -webkit-text-stroke: 0.5px rgba(1, 0, 33, 0.35); /* keeps pale colors (Moonbeam) visible */
+  padding: 14px; /* clear of the art's drawn border */
 }
 
-.item-name {
+/* Page 2: "Back" + the category's name, then its items. */
+.category-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+/* Back: the tan button art (what the item rows used before). */
+.back-button {
+  flex: none;
+  min-height: 34px;
+  padding: 4px 14px 6px;
+  border: 0;
+  background: url('../../../assets/shop-small/menuIcons/button-tan-idle.png') center / 100% 100% no-repeat;
+  color: var(--ink);
+  font-size: calc(16px * var(--font-scale, 1));
+  font-weight: 800;
+}
+.back-button:hover,
+.back-button:focus-visible {
+  background-image: url('../../../assets/shop-small/menuIcons/button-tan-hover.png');
+}
+/* The category name: yellow text with the heavy dark outline (the #title-outline filter in
+   index.html). Always ONE line: never broken mid-word ("Buddie / s"); a name too long for the space
+   beside Back at a big Font size is shrunk just enough to fit (shop.js fitTitle). */
+.category-title {
+  margin: 0;
+  min-width: 0;
   flex: 1;
-  overflow: hidden;
+  color: var(--yellow);
+  font-size: calc(26px * var(--font-scale, 1));
+  line-height: 1.1;
   white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow: visible;
+  filter: url(#title-outline);
+}
+
+.item-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  padding: 8px 8px 10px 8px; /* room for the selected box, drawn a little bigger */
+}
+/* An empty category (spans both columns). */
+.item-grid .empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  opacity: 0.6;
+  font-size: calc(14px * var(--font-scale, 1));
+}
+
+/* Item boxes: just the item's art, as big as fits inside the drawn border (the padding, in % of
+   the box so it scales with it). No price here: it shows under Buy when you pick the item. */
+.item {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr); /* a wide child can't widen the box */
+  justify-items: center;
+  align-items: center;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 12%; /* just inside the art's drawn border: the icon gets the rest */
+  overflow: hidden; /* a last guard: nothing drawn outside the yellow square */
+  font-size: calc(15px * var(--font-scale, 1));
+  text-align: center;
+}
+/* Category boxes: the icon fills the box inside the drawn border. */
+.category-box .item-icon {
+  width: 100%;
+  height: 100%;
+}
+
+/* Item art (team PNGs or a cropped canvas): fills its area and keeps its shape (object-fit works
+   on <canvas> too). Hidden when the file doesn't exist yet. */
+.item-icon {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+}
+
+/* Item names: always shown in full. They wrap between words (the box grows taller), and shop.js
+   fitNames shrinks a name only when one of its words is too wide for the box on its own. */
+.item-name {
+  font-size: calc(13px * var(--font-scale, 1)); /* only items with no art (trails) show a name */
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+  line-height: 1.1;
+}
+/* Last resort (a single word too wide even at the smallest size): break inside the word rather
+   than hide any of it. */
+.item-name.break {
+  overflow-wrap: anywhere;
 }
 
 .price {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 17px;
+  font-size: calc(17px * var(--font-scale, 1));
 }
 .price .starbit-icon {
   width: 16px;
   height: 16px;
+}
+
+/* A category with no icon art yet (Trails): its name, in the box. */
+.category-label {
+  font-size: calc(18px * var(--font-scale, 1));
+  font-weight: 800;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* Items with no art (trails): wide boxes, one per row, on the tan button art (a wide drawing, so its
+   border isn't stretched), with the item's name. */
+.item-grid.rows {
+  grid-template-columns: 1fr;
+}
+.item.wide {
+  grid-template-rows: auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  aspect-ratio: auto;
+  min-height: 42px;
+  padding: 6px 16px 8px;
+  background-image: url('../../../assets/shop-small/menuIcons/button-tan-idle.png');
+  text-align: left;
+}
+.item.wide:hover,
+.item.wide:focus-visible {
+  background-image: url('../../../assets/shop-small/menuIcons/button-tan-hover.png');
+}
+.item.wide .item-name {
+  font-size: calc(16px * var(--font-scale, 1));
+}
+/* Item name and category name: no outline either (menuFrame.css gives all menu text a thin
+   outline; body.menu-window outranks that rule). */
+body.menu-window .selected-name,
+body.menu-window .category-title {
+  -webkit-text-stroke: 0;
+  font-weight: normal; /* the title is an <h2>, bold by default */
+}
+
+/* "Not Enough" + starbit icon inside the button. */
+.action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+}
+.action-button .starbit-icon {
+  width: 1em;
+  height: 1em;
+}
+
+/* The selected item's price, after its name (shop.js renderAction). */
+.selected-name .name-price {
+  white-space: nowrap; /* icon and number stay together if the name wraps */
+  font-size: inherit; /* same size as the name, not .price's 17px */
+  vertical-align: bottom;
+}
+.selected-name .starbit-icon {
+  width: 1em;
+  height: 1em;
+}
+
+/* Equipped (what he's wearing): the team's green box art (menuIcons/unchecked-box-*.png, the same
+   shape as the yellow box). Wide boxes (trails) use the green button art, which is wide. */
+.item.wearing {
+  background-image: url('../../../assets/shop-small/menuIcons/unchecked-box-idle.png');
+}
+.item.wearing:hover,
+.item.wearing:focus-visible {
+  background-image: url('../../../assets/shop-small/menuIcons/unchecked-box-hover.png');
+}
+.item.wide.wearing {
+  background-image: url('../../../assets/shop-small/menuIcons/button-green-idle.png');
+}
+.item.wide.wearing:hover,
+.item.wide.wearing:focus-visible {
+  background-image: url('../../../assets/shop-small/menuIcons/button-green-hover.png');
+}
+
+/* Not owned yet: the team's white box art (white-square-*.png, the same shape as the yellow box).
+   Owned = yellow (the default above), wearing = green (.wearing). Wide boxes (trails) use the
+   wide white button art. */
+.item.locked {
+  background-image: url('../../../assets/shop-small/menuIcons/white-square-idle.png');
+}
+.item.locked:hover,
+.item.locked:focus-visible {
+  background-image: url('../../../assets/shop-small/menuIcons/white-square-hover.png');
+}
+.item.wide.locked {
+  background-image: url('../../../assets/shop-small/menuIcons/button-white-light.png');
+}
+.item.wide.locked:hover,
+.item.wide.locked:focus-visible {
+  background-image: url('../../../assets/shop-small/menuIcons/button-white-dark.png');
+}
+
+/* ---- Space behind the frame (assets/backgrounds/newbackground.png) ----
+   shop.png (2324×2596) has a see-through 2053×2053 square with its top-left at (130, 382). .space
+   fills exactly that square (as % of the window, which has the art's aspect ratio) and crops the
+   space image to it. The image is bigger than the square by --space-overscan on every side, so
+   when spaceParallax.js shifts it toward the mouse its edges never show. Both layers are
+   z-index -1 (in DOM order: space, then frame) so they paint under the panel, buttons and text. */
+.space {
+  --space-overscan: 6%;
+  position: fixed;
+  left: calc(130 / 2324 * 100%);
+  top: calc(382 / 2596 * 100%);
+  width: calc(2053 / 2324 * 100%);
+  height: calc(2053 / 2596 * 100%);
+  overflow: hidden;
+  z-index: -1;
+  pointer-events: none;
+}
+.space-image {
+  position: absolute;
+  inset: calc(-1 * var(--space-overscan));
+  will-change: transform;
+}
+/* The space art, drawn by spaceParallax.js from a small copy (not a CSS background: the file is
+   8138×4096, far too big to hand to the page whole). */
+.space-image canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.frame-art {
+  position: fixed;
+  inset: 0;
+  background: url('../../../assets/shop-small/backgrounds/shop.png') center / 100% 100% no-repeat;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Hidden until every picture has loaded (shop.js loadEverything), so the shop appears all at
+   once instead of piece by piece. */
+html.loading body {
+  visibility: hidden;
 }

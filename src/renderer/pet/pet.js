@@ -2,6 +2,7 @@
 // SHARED FILE — to add a behavior, create a file in ./behaviors and register it in
 // ./behaviors/index.js; to add an event (a scripted sequence like tag), add it to
 // ./events/index.js. You shouldn't need to edit this file for either.
+import { loadingMoon } from './loadingMoon.js'; // first, so the loading moon shows as early as possible
 import { drawSprite } from '../shared/sprite.js';
 import { createBubble } from './bubble.js';
 import { initClickThrough, setPinned } from './clickThrough.js';
@@ -12,15 +13,18 @@ import { createEventLog } from './core/eventLog.js';
 import { createEventRunner } from './events/index.js';
 import { clampToScreen } from './behaviors/motion.js';
 import { createFrames, DEFAULT_SET } from './frames.js';
-import { createAccessoryArt, drawWorn, anchorAt, OVERHANG } from './accessories.js';
+import { createAccessoryArt, drawWorn, anchorAt, OVERHANG, ACCESSORIES, accessoryFiles } from './accessories.js';
 import { createFloaters } from './floaters.js';
+import { fillName } from './userName.js';
 
 const api = window.sprite;
 const petEl = document.getElementById('pet');
 const canvas = document.getElementById('sprite');
 const stage = document.getElementById('stage');
 const bubbleEl = document.getElementById('bubble');
-const bubble = createBubble(bubbleEl);
+// zoom: the bubble sits above (or below) how big he LOOKS while pet.zoom is up (events/secret.js).
+// area: the usable screen (taskbar excluded), so the bubble never tucks under the taskbar.
+const bubble = createBubble(bubbleEl, { zoom: () => pet.zoom || 1, area: () => workArea() });
 
 // How big Starby is on screen, in css px. Everything else (hit box, ground, drag physics,
 // starbits, prompts, labels) is sized from pet.size. It's a user setting ("Starby size" in the
@@ -39,15 +43,20 @@ let SIZE = SIZE_DEFAULT;
 let CSS_PER_ART = SIZE / ART;
 let PAD = { top: 0, side: 0, bottom: 0 };
 let RES = 0; // his frame, in canvas px
+// ZOOM (pet.zoom > 1, events/secret.js): the canvas is CSS-scaled around his middle, so its
+// backing store gets ZOOM_RES times more pixels (in steps, not every frame) to stay sharp.
+// The clickable #pet box and his position don't change; only how big he's drawn.
+let ZOOM_RES = 1;
+const QX = () => PX * ZOOM_RES; // canvas px per css px right now
 
 // Size the canvas and the clickable box for SIZE. Called at startup and whenever the setting
-// changes (applySize).
+// changes (applySize), or the zoom resolution steps.
 function layoutForSize() {
   CSS_PER_ART = SIZE / ART;
   PAD = { top: OVERHANG.top * CSS_PER_ART, side: OVERHANG.side * CSS_PER_ART, bottom: OVERHANG.bottom * CSS_PER_ART };
-  RES = Math.round(SIZE * PX);
-  canvas.width = Math.round((SIZE + 2 * PAD.side) * PX);
-  canvas.height = Math.round((SIZE + PAD.top + PAD.bottom) * PX);
+  RES = Math.round(SIZE * QX());
+  canvas.width = Math.round((SIZE + 2 * PAD.side) * QX());
+  canvas.height = Math.round((SIZE + PAD.top + PAD.bottom) * QX());
   Object.assign(canvas.style, {
     position: 'absolute',
     left: `${-PAD.side}px`,
@@ -73,6 +82,23 @@ const ART_RES = Math.round(SIZE_MAX * PX);
 const frames = createFrames(ART_RES);
 const accessoryArt = createAccessoryArt(ART_RES);
 
+// CLOSE-UP ART (events/secret.js): while he's zoomed up to the screen, the normal ART_RES frames
+// would be blurry, so a few faces (and his worn accessories) are loaded again at the zoomed size.
+// Made on request, dropped when the zoom is over (they're big).
+let closeup = null; // { frames, art }
+function prepareCloseup(faces, zoom) {
+  const px = Math.min(1600, Math.ceil(SIZE * zoom * PX));
+  const close = { frames: createFrames(px), art: createAccessoryArt(px) };
+  closeup = close;
+  close.frames.loadFaces(pet.look.colorSet, faces);
+  for (const value of pet.look.accessories) {
+    if (ACCESSORIES[value]?.kind === 'worn') accessoryFiles(ACCESSORIES[value]).forEach((f) => close.art.load(f));
+  }
+}
+const releaseCloseup = () => { closeup = null; };
+// Accessory art for drawWorn: the close-up copy when it's loaded, else the normal one.
+const closeArt = { get: (file) => closeup?.art.get(file) || accessoryArt.get(file), load: (file) => accessoryArt.load(file) };
+
 /**
  * Shared pet state. Behaviors read and write this; pet.js renders it every frame.
  * mode: 'idle' | 'walk' | 'follow' | 'flee' | 'drag' | 'toss' | 'tag'  (add more as needed)
@@ -87,6 +113,8 @@ const pet = {
   bob: 0, // vertical offset in px (idle bobbing, hops)
   squash: 1, // 1 = normal; <1 squashed, >1 stretched
   rotation: 0, // radians, clockwise, around the star's center (drag/toss spin)
+  freeze: null, // { x, y, bob, squash, rotation } while he asks a question: held perfectly still (applyFreeze)
+  zoom: 1, // drawn this many times bigger around his middle (events/secret.js leans in close); 1 = normal
   warp: null, // { angle (rad), stretch (1 = none) }: stretched toward a direction (slingshot)
   lookX: 0, // -1..1 eye direction (only the old drawn star used it; the PNGs have painted eyes)
   blink: false, // (old drawn star only; blinks/closed eyes are in the PNG frames now)
@@ -95,10 +123,10 @@ const pet = {
   lookUp: false, // set by events (e.g. a star shower) to make him look up
   hushed: false, // true during video calls / fullscreen apps (events/hush.js): ctx.say shows nothing
   // colorSet = folder in assets/sprite/ for the equipped color ('sunny' for 'color-sunny',
-  // or the item's `set`, e.g. 'bubblegum' for color-pink).
-  // accessories = what he's wearing, as accessory values (e.g. ['tophat']). A list so several
-  // can be worn at once later; for now the save holds one (see shopCatalog.js / stateSchema.js).
-  look: { color: '#ffd84a', colorSet: DEFAULT_SET, accessory: 'none', accessories: [] },
+  // or the item's `set`, e.g. 'nebula' for color-pink).
+  // accessories = what he's wearing, as accessory values (e.g. ['tophat', 'lollipop']): at most
+  // one per shop category (see shopCatalog.js / stateSchema.js).
+  look: { color: '#ffd84a', colorSet: DEFAULT_SET, accessories: [] },
 };
 
 // Usable screen area: the whole display minus the taskbar, wherever the taskbar is (bottom,
@@ -140,6 +168,7 @@ const ctx = {
   stageWidth,
   area: workArea, // usable screen area { left, top, right, bottom } (taskbar on any side)
   say: (text, ms) => {
+    text = fillName(text); // "{name}" → what he calls you (./userName.js)
     // Hushed (a video call or a fullscreen app, see events/hush.js): no speech bubbles at all.
     if (pet.hushed) {
       log('say-muted', { text });
@@ -171,6 +200,10 @@ const ctx = {
   previewAccessory: (value) => setPreviewAccessory(value),
   // Shop try-on for colors/skins: show this color item id instead of the equipped one (null = back).
   previewColor: (id) => setPreviewColor(id),
+  // Zooming him up close (pet.zoom, events/secret.js): load sharp copies of these faces for that
+  // zoom first, and drop them after.
+  prepareCloseup: (faces, zoom) => prepareCloseup(faces, zoom),
+  releaseCloseup: () => releaseCloseup(),
 };
 
 const eventRunner = createEventRunner(ctx);
@@ -194,13 +227,17 @@ function logStateChanges(prev, next) {
     log('starbits', { delta: next.starbits - prev.starbits, total: next.starbits });
   }
   for (const id of next.owned) if (!prev.owned.includes(id)) log('buy', { item: id });
-  for (const slot of Object.keys(next.equipped)) {
-    if (next.equipped[slot] !== prev.equipped[slot]) log('equip', { slot, item: next.equipped[slot] });
+  if (next.equipped.color !== prev.equipped.color) log('equip', { slot: 'color', item: next.equipped.color });
+  const was = prev.equipped.accessories || {};
+  const now = next.equipped.accessories || {};
+  for (const cat of new Set([...Object.keys(was), ...Object.keys(now)])) {
+    if (now[cat] !== was[cat]) log('equip', { slot: cat, item: now[cat] || null });
   }
 }
 
-// Shop try-on (events/shop.js → ctx.previewAccessory): an accessory value shown INSTEAD of the
-// equipped one while you browse the shop, or null for "what he's really wearing". Never saved.
+// Shop try-on (events/shop.js → ctx.previewAccessory): an accessory value shown while you browse
+// the shop, replacing whatever he wears in that item's category (others stay on), or null for
+// "what he's really wearing". Never saved.
 let previewAccessory = null;
 let lastState = null;
 
@@ -229,15 +266,19 @@ function applyLook(state) {
   const byId = (id) => ctx.catalog.find((item) => item.id === id);
   const tryColor = previewColorId && byId(previewColorId)?.slot === 'color' ? previewColorId : null;
   const colorId = tryColor || state.equipped.color || `color-${DEFAULT_SET}`;
-  const accessory = previewAccessory ?? byId(state.equipped.accessory)?.value ?? pet.look.accessory;
+  // Worn accessories: one per category. A try-on replaces the one in its own category.
+  let worn = Object.values(state.equipped.accessories || {}).map(byId).filter(Boolean);
+  const trying = previewAccessory
+    && ctx.catalog.find((item) => item.slot === 'accessory' && item.value === previewAccessory);
+  if (trying) worn = [...worn.filter((item) => item.category !== trying.category), trying];
+  // Catalog order = drawing order (shoes and tie under, then hats...), whatever order they were put on.
+  worn.sort((a, b) => ctx.catalog.indexOf(a) - ctx.catalog.indexOf(b));
   pet.look = {
     color: byId(colorId)?.value ?? pet.look.color,
     // Each shop color is a PNG set: assets/sprite/<set>/. An item can name its folder with
-    // `set` (e.g. color-pink → 'bubblegum'); otherwise it's the id minus "color-".
+    // `set` (e.g. color-pink → 'nebula'); otherwise it's the id minus "color-".
     colorSet: byId(colorId)?.set ?? colorId.replace(/^color-/, ''),
-    accessory,
-    // A list, so wearing several later only changes how this list is filled.
-    accessories: accessory && accessory !== 'none' ? [accessory] : [],
+    accessories: worn.map((item) => item.value).filter((v) => v !== 'none'),
   };
   // Load that color's frames in the background (missing files fall back to sunny meanwhile).
   frames.loadAll(pet.look.colorSet);
@@ -265,9 +306,10 @@ function anchorOnScreen(name) {
   };
 }
 
-// Balloon, UFO and star trail (./floaters.js): behind him, following with a lag.
+// Balloon, UFO and star tail (./floaters.js): behind him, following with a lag.
 const floaters = createFloaters({
   stage, petEl, art: accessoryArt, size: () => SIZE, anchor: anchorOnScreen, center,
+  area: workArea, speaking: () => bubble.isShowing(), // buddies: Paul stays on screen; all keep clear of text
 });
 
 // ---- Size setting (Settings → "Starby size") ----
@@ -300,8 +342,73 @@ let shownFace = null; // face currently on screen...
 let faceSince = 0; // ...since this time (ms), so its frames alternate from the start
 let fallback = null; // the old drawn star, only if the PNGs can't load
 
+// QUESTION FREEZE: dialogue/dialogue.js sets pet.freeze = { x, y, bob, squash, rotation } while he
+// asks you something (the right-click dialogue, "wanna play?", "wanna hear a secret?"...). Applied
+// AFTER every behavior and event has run this frame, so nothing (a waiting bounce, idle bob, an
+// event's motion) can nudge him while the answer boxes are centered on him. A hop / squash / tilt he
+// was in the middle of settles quickly (FREEZE_SETTLE). Picking him up drops the freeze.
+const FREEZE_SETTLE = 30; // 1/s
+function applyFreeze(dt) {
+  const fz = pet.freeze;
+  if (!fz) return;
+  if (pet.mode === 'drag' || pet.mode === 'toss') { pet.freeze = null; return; }
+  const k = 1 - Math.exp(-FREEZE_SETTLE * dt);
+  fz.bob -= fz.bob * k;
+  fz.squash += (1 - fz.squash) * k;
+  fz.rotation -= fz.rotation * k;
+  pet.x = fz.x;
+  pet.y = fz.y;
+  pet.bob = fz.bob;
+  pet.squash = fz.squash;
+  pet.rotation = fz.rotation;
+  pet.warp = null;
+}
+
+// ROOM TO TALK: his speech bubble sits centered over him with its tail pointing at him (the tail is
+// part of the bubble art, in its middle). Near a screen edge the bubble would have to slide sideways
+// and the tail would point past him, so instead HE steps away from the edge while he talks (quickly,
+// like the dialogue's slide), and the bubble stays right on him. pet.speechRoom = { lo, hi }: the
+// range of pet.x that leaves room (null while he isn't talking); events that steer him toward a fixed
+// spot can keep their target inside it (motion.js speechSafeX).
+// Not while something else IS his position: being dragged / flying / slingshot, inside a black hole,
+// hidden, zoomed up close (secret.js places that bubble itself), frozen for a question (the dialogue
+// slides him itself), or games where his position is the game (pong: he's the ball; the maze's walls;
+// the hoop shot's flight; under an asteroid). There the bubble slides as before.
+const NO_ROOM_MODES = new Set(['drag', 'toss', 'sling', 'swallowed', 'pong', 'maze', 'hoop', 'shuffle', 'secret']);
+const ROOM_RATE = 14; // 1/s: how snappily he steps away from the edge...
+const ROOM_MIN_SPEED = 600; // ...but at least this fast (px/s), so walking toward the edge can't win
+function makeSpeechRoom(dt) {
+  pet.speechRoom = null;
+  const r = bubble.reach();
+  if (!r || pet.freeze || pet.hiding || (pet.zoom || 1) > 1.01 || NO_ROOM_MODES.has(pet.mode)) return;
+  const a = workArea();
+  const lo = a.left + bubble.EDGE - r.from; // pet.x at least this...
+  const hi = a.right - bubble.EDGE - r.to; // ...and at most this
+  if (lo > hi) return; // a bubble wider than the screen: nothing to gain
+  pet.speechRoom = { lo, hi };
+  if (pet.targetX != null && (pet.mode === 'walk' || pet.mode === 'idle')) pet.targetX = Math.max(lo, Math.min(hi, pet.targetX));
+  const d = Math.max(lo, Math.min(hi, pet.x)) - pet.x;
+  if (Math.abs(d) < 0.25) return;
+  const step = Math.max(Math.abs(d) * Math.min(1, dt * ROOM_RATE), ROOM_MIN_SPEED * dt);
+  pet.x += Math.sign(d) * Math.min(Math.abs(d), step);
+}
+
+let floatersHidden = false; // balloon / ufo / trail are put away while he's zoomed in
+
 function render(now, dt) {
   const { x, y, bob, squash, look, rotation } = pet;
+  const zoom = Math.max(1, pet.zoom || 1);
+  // Zoomed: more canvas pixels (steps of 0.5×, at most 8×) so the CSS scale stays sharp.
+  const zoomRes = zoom > 1.01 ? Math.min(8, Math.ceil(zoom * 2) / 2) : 1;
+  if (zoomRes !== ZOOM_RES) {
+    ZOOM_RES = zoomRes;
+    layoutForSize();
+  }
+  // Floaters follow his normal-size body, so they'd hang in the wrong place: hidden meanwhile.
+  if ((zoom > 1.01) !== floatersHidden) {
+    floatersHidden = zoom > 1.01;
+    floaters.setActive(floatersHidden ? [] : look.accessories);
+  }
   petEl.style.transform = `translate(${x}px, ${y + bob}px)`;
   // The canvas's transform-origin is his feet (set above). Rotation goes around his middle
   // instead: shift up half a size, rotate, shift back. Only the canvas rotates, so the speech
@@ -315,8 +422,9 @@ function render(now, dt) {
   const warp = w && w.stretch !== 1
     ? `rotate(${w.angle}rad) scale(${w.stretch}, ${1 / Math.sqrt(w.stretch)}) rotate(${-w.angle}rad) `
     : '';
+  // pet.zoom scales him around his middle too (the same shift-up / shift-back as the spin).
   canvas.style.transform =
-    `translateY(${-half}px) ${warp}rotate(${rotation}rad) translateY(${half}px) ` +
+    `translateY(${-half}px) ${zoom > 1 ? `scale(${zoom}) ` : ''}${warp}rotate(${rotation}rad) translateY(${half}px) ` +
     `scale(${1 / Math.sqrt(squash)}, ${squash})`;
 
   // Which frame: pet.face (mood.js), alternating from when that face appeared.
@@ -328,16 +436,25 @@ function render(now, dt) {
   const picked = frames.pick(face, look.colorSet, (now - faceSince) / 1000);
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, canvas.width, canvas.height);
-  const ox = PAD.side * PX; // where his frame box starts in the canvas
-  const oy = PAD.top * PX;
+  const ox = PAD.side * QX(); // where his frame box starts in the canvas
+  const oy = PAD.top * QX();
   if (picked) {
     pet.frameFile = picked.file;
+    // Zoomed in: the sharp close-up copy of this exact file, once it's loaded (see prepareCloseup).
+    const close = zoom > 1.01 && closeup ? closeup.frames.byFile(look.colorSet, picked.file) : null;
     // Frames come out of frames.js already lined up, with his feet on the bottom edge.
-    g.drawImage(picked.img, ox, oy, RES, RES);
+    // Worn accessories are placed in art units; 'back' ones (wings) go under his frame.
+    const u = RES / ART;
+    const wornArt = closeup ? closeArt : accessoryArt;
     if (look.accessories.length) {
-      const u = RES / ART; // worn accessories are placed in art units
       g.setTransform(u, 0, 0, u, ox, oy);
-      drawWorn(g, accessoryArt, look.accessories, picked.file, now / 1000);
+      drawWorn(g, wornArt, look.accessories, picked.file, now / 1000, 'back');
+      g.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    g.drawImage(close || picked.img, ox, oy, RES, RES);
+    if (look.accessories.length) {
+      g.setTransform(u, 0, 0, u, ox, oy);
+      drawWorn(g, wornArt, look.accessories, picked.file, now / 1000);
     }
   } else {
     // No PNG loaded (art missing or failed to load): fall back to the old drawn star so he's
@@ -356,14 +473,18 @@ function render(now, dt) {
 
 // ---- Boot ----
 async function boot() {
+  // Loading moon (./loadingMoon.js): boot fills it to 30%, the intro's title art the rest.
   ctx.catalog = await api.getCatalog();
   applyState(await api.getState());
   api.onStateChanged(applyState);
+  loadingMoon.reach(0.1);
 
   // Load his standing frames before he first appears (no flash of an empty or old star);
   // the rest of the faces keep loading in the background.
   await frames.loadEssentials(pet.look.colorSet);
+  loadingMoon.reach(0.2);
   await frames.loadEssentials(DEFAULT_SET);
+  loadingMoon.reach(0.3);
   frames.loadAll(DEFAULT_SET).then(() => accessoryArt.loadAll()); // accessories appear once loaded
 
   // His size is a setting: apply it now and whenever the Settings slider moves.
@@ -411,6 +532,8 @@ async function boot() {
     const dt = Math.min(0.05, realDt);
     for (const b of BEHAVIORS) b.update?.(ctx, dt);
     eventRunner.update(dt);
+    makeSpeechRoom(dt); // talking near an edge: step away from it so the bubble points at him
+    applyFreeze(dt); // last: while he's asking a question, nothing moves him
     // Taskbar moved (or the screen changed) while he was sitting still: step out from under it.
     if (pet.mode === 'idle') {
       const kept = clampToScreen(ctx, pet.x, pet.y);

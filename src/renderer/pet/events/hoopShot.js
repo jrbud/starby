@@ -43,7 +43,10 @@ const GAME_FOR = 15; // seconds to make the shot
 const GRAVITY = 1500; // px/s² pulling him down in flight (this game only)
 const PULL_MAX = 170; // px: the furthest you can pull him back
 const PULL_MIN = 20; // px: smaller pulls are cancelled, not shot
-const SHOT_SPEED_MAX = 1750; // px/s at a full pull
+const SHOT_SPEED_MAX = 1750; // px/s at a full pull (at least: see OVERSHOOT)
+// NEVER AN IMPOSSIBLE HOOP: on a big screen a far, high hoop needed more than SHOT_SPEED_MAX. So at
+// setup we work out the slowest shot that drops through the hoop (with the screen's top edge as a
+// ceiling) and a full pull is always at least OVERSHOOT × that: you can always overshoot it.
 // The pull LOOKS like the normal slingshot (../behaviors/slingshot.js): his feet stay pinned at the
 // launch spot and his head is held by the cursor, so his body stretches between them like a rubber
 // band (pet.warp), turning upside down if you pull below him and trembling near full pull. Let go
@@ -67,6 +70,7 @@ const SETUP_SPEED = 900; // px/s flying to the launch spot
 const RETURN_SPEED = 1100; // px/s flying back after a miss
 const HOOP_WIDTH = 2.2; // hoop width, in Starby sizes
 const OPENING = [0.14, 0.86]; // part of the hoop's width that counts as "through" (rest = rim)
+const OVERSHOOT = 1.3; // a full pull is at least this × the slowest shot that goes in
 const SCORE_REWARD = 10;
 const SUBSTEPS = 4; // physics steps per frame (fast shots don't skip through the hoop)
 
@@ -111,6 +115,7 @@ let landed = false; // a missed shot finished (acted on at the tick)
 let played = false;
 let hooked = false;
 let pullButton = 2; // which mouse button is pulling (0 = left, 2 = right)
+let shotSpeedMax = SHOT_SPEED_MAX; // this game's full-pull speed (see OVERSHOOT)
 
 const areaOf = (ctx) => (ctx.area ? ctx.area() : { left: 0, top: 0, right: ctx.stageWidth(), bottom: ctx.groundY() + ctx.pet.size });
 const center = (pet) => ({ x: pet.x + pet.size / 2, y: pet.y + pet.size / 2 });
@@ -136,7 +141,28 @@ function pullVector() {
 }
 
 // The shot goes the opposite way to the pull, faster the further you pull.
-const shotFrom = (p) => ({ x: (-p.dx / PULL_MAX) * SHOT_SPEED_MAX, y: (-p.dy / PULL_MAX) * SHOT_SPEED_MAX });
+const shotFrom = (p) => ({ x: (-p.dx / PULL_MAX) * shotSpeedMax, y: (-p.dy / PULL_MAX) * shotSpeedMax });
+
+// The slowest shot (px/s) from the launch spot that comes DOWN through the middle of the hoop without
+// touching the top of the screen. Tries arcs peaking at every height between the rim and the ceiling:
+// peak height A above the launch → up speed √(2gA), time up + time down to the rim → sideways speed.
+function slowestShotIn(a, S) {
+  const g = GRAVITY;
+  const lx = launch.x + S / 2;
+  const ly = launch.y + S / 2;
+  const dx = Math.abs(hoop.x + hoop.w / 2 - lx);
+  const h = ly - (hoop.y + hoop.h / 2); // rim height above his middle at launch
+  const ceiling = ly - (a.top + S / 2); // highest his middle can go above the launch
+  let best = Infinity;
+  for (let i = 1; i <= 200; i++) {
+    const A = Math.max(h, 0) + ((ceiling - Math.max(h, 0)) * i) / 200; // peak height to try
+    if (A <= h) continue;
+    const up = Math.sqrt(2 * g * A);
+    const time = up / g + Math.sqrt((2 * (A - h)) / g);
+    best = Math.min(best, Math.hypot(dx / time, up));
+  }
+  return best;
+}
 
 function buildHoop(ctx) {
   if (!hoopEl) {
@@ -343,6 +369,7 @@ export default {
     const hh = hw * ((b - t) / (r - l));
     const hx = fromLeft ? a.right - W * 0.2 - hw / 2 : a.left + W * 0.2 - hw / 2;
     hoop = { x: hx, y: rand(a.top + H * 0.25, a.top + H * 0.55), w: hw, h: hh };
+    shotSpeedMax = Math.max(SHOT_SPEED_MAX, slowestShotIn(a, S) * OVERSHOOT); // (see OVERSHOOT)
     buildHoop(ctx);
     buildDots(ctx);
     countdown = countdown || createCountdown(ctx.stage, () => (ctx.area ? ctx.area() : null));

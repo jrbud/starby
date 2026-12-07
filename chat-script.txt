@@ -1,0 +1,548 @@
+===========================================================================
+ STARBY CHAT SCRIPT
+ Write Starby's chats here, then hand this file back to Claude to put in the
+ game (src/renderer/pet/dialogue/tree.js). Lines starting with # are notes:
+ Claude reads them but they never show up in the game.
+===========================================================================
+
+# ---------------------------------------------------------------------------
+# HOW IT WORKS
+# ---------------------------------------------------------------------------
+# When you pick "Let's chat!", Starby says one OPENING line and shows 5 TOPICS,
+# picked at random from every TOPIC in this file (plus a Back button). So every
+# chat can start differently. The more TOPICS, the more variety.
+#
+# Each TOPIC is a little tree: Starby says something, you pick an answer, he
+# replies, you pick again... as deep as you like.
+#
+# ---------------------------------------------------------------------------
+# THE PIECES (cheat sheet)
+# ---------------------------------------------------------------------------
+#   OPENING: line              What he says when the chat opens (one picked at random).
+#   TOPIC: Question?           A chat starter: the button you click. Starts at the far left.
+#   STARBY: line               What he says.
+#                              Several versions? Separate with  |  and he picks one:
+#                              STARBY: hi! | hello! | heyyy!
+#   FACE: wink                 (optional, on the line under STARBY) the face he makes
+#                              while saying it. Faces: wink, glistening (sparkly eyes),
+#                              playful (tongue out), grumpy, sad, spittle (spit-laugh),
+#                              up, dizzy, mad, yawning, happy (his normal face), sleepy
+#   > Answer text              A button you can click, answering the STARBY line above it.
+#                              At most 5 answers under one STARBY line (Back is added for you).
+#   [END]                      After an answer: clicking it closes the chat.
+#   [END: line]                Closes the chat, and he says this line as it closes.
+#                              (An ending without a line, on "Talk to you later!", gets a
+#                              random "byeee!" / "talk soon!" / "see ya! *twinkle*".)
+#   [GO TO: name]              After an answer: jump to the STARBY line tagged  #name
+#   #name                      At the end of a STARBY line: a tag, so [GO TO: name] can jump here.
+#   [NO BACK]                  On a STARBY line: don't add a Back button under it.
+#   [DO: something]            After an answer: do something instead of (or after) talking.
+#                              Write it in plain words, e.g. [DO: open the shop],
+#                              [DO: play tag], [DO: start focus mode], [DO: open settings].
+#
+# INDENTING (the important part, it's what shows the tree):
+#   - Answers go 2 spaces further in than the STARBY line they answer.
+#   - Starby's reply to an answer goes 2 spaces further in than that answer.
+#   So every step deeper into the conversation moves further right. Use SPACES,
+#   not tabs. Blank lines are fine anywhere (use them to keep it readable).
+#
+#   STARBY: what he says
+#     > answer one
+#       STARBY: his reply to answer one
+#         > deeper answer [END]
+#     > answer two [END: okay, bye!]
+#
+# Every branch has to finish with [END] or [GO TO: ...] somewhere at the bottom.
+# (Middle steps get a Back button automatically, which goes up one step.)
+#
+# HIS VOICE (house rules for anything STARBY says):
+#   - all lowercase, no emojis
+#   - never mentions "AI", bots, assistants or being a program: he's a star
+#   - fun, outgoing, excited, but he's made of starlight and has "seen everything",
+#     so questions are a little silly to him
+#   - keep a line under ~120 characters so the bubble stays a nice size
+# Answers (> lines) can be written normally: they're shown lowercase anyway.
+#
+# Want something special (only when he's sad, only at night, a game starts...)?
+# Just write it as a # note next to it and Claude will wire it up.
+
+
+# ===========================================================================
+# OPENING LINES (when you pick "Let's chat!")
+# ===========================================================================
+
+OPENING: ooh, chat time! ask me anything!
+OPENING: ask away! i've seen it all, probably.
+OPENING: yay, questions! go go go!
+OPENING: chat time! i've been saving up stuff to say for like a billion years.
+
+
+# ===========================================================================
+# TOPICS  (everything below is what's in the game right now; add your own
+#          at the bottom, or anywhere in between)
+# ===========================================================================
+
+TOPIC: Do you miss your star friends?
+STARBY: sometimes! but i'm made of light, so i can visit them whenever i want. zoom!
+
+  > What are their names?
+    STARBY: gavin, jeremy, ian and legrand! rock stars, all four of them.
+    FACE: glistening
+      > They sound awesome! [END]
+      > Talk to you later! [END]
+
+  > Wait, you're light speed?
+    STARBY: yep! wanna see me go to the moon and back? ...done. wanna see it again?
+    FACE: playful
+      > Do it again!
+        STARBY: ...and back! that was the fastest one yet. you blinked, huh?
+        FACE: wink
+          > I don't believe you
+            STARBY: rejecting the evidence of your eyes and ears... sad! [NO BACK]  #rejected
+            FACE: spittle then playful
+              > Fine, I believe you! [END]
+              > Talk to you later! [END]
+          > Wow, okay! [END]
+          > Talk to you later! [END]
+      > I didn't see anything...
+        STARBY: exactly! that's how fast i am. hehe.
+        FACE: playful
+          > Liar! [GO TO: rejected]
+          > Talk to you later! [END]
+
+  > Can I meet them?
+    STARBY: they're kinda far... like, really far. but i'll tell them you said hi!
+      > Aww, thanks! [END]
+      > Tell them hi! [END: will do! *twinkle*]
+      > How far? [END: ehh about like 43 of your lifetimes or something like that] (PLAYFUL)
+
+
+TOPIC: What's your favorite moon?
+STARBY: mmm... io! it's fun to say. io. io... io!
+FACE: playful
+
+  > That's Jupiter's moon, right?
+    STARBY: look at you! the volcano one. 10/10 moon.
+    FACE: glistening
+      > Got it. [END]
+      > Talk to you later! [END]
+
+  > Say it again!
+    STARBY: io! ...okay, that one was just for you.
+    FACE: wink
+      > Haha, thanks! [END]
+      > Talk to you later! [END: io! io! byeee!]
+
+  > What about our moon?
+    STARBY: the moon? classic. a little dusty, but i'd never say that to its face.
+      > Haha, okay! [END]
+      > Talk to you later! [END]
+
+  > I disagree [END: and i don't care!] (SPITTLE)
+
+  > Was our moon landing faked?
+    STARBY: nah, that was real. wrong moon tho  [NO BACK]
+    FACE: wink
+      > What? [END: i've said too much]
+      > Which one is made of cheese?
+        STARBY: idk, ask wallace and gromit
+        FACE: playful
+          > Haha, okay! [END]
+          > Talk to you later! [END]
+
+
+TOPIC: How long have you been a star?
+STARBY: rude! you can't just ask a star that!
+FACE: grumpy
+
+  > Hey! I was just wondering!
+    STARBY: okay, okay... about one zabillion years. give or take a weekend.
+      > Wow, okay! [END]
+      > Talk to you later! [END]
+
+  > Oh, my bad, I'm sorry!
+    STARBY: it's okay! you're still my friend :)
+    FACE: glistening
+      > Yay! [END]
+      > Talk to you later! [END: bye, friend!]
+
+  > I didn't know! [END: curiosity killed the cosmic cat or something idk]
+
+
+TOPIC: Is there alien life out there?
+STARBY: bruh. you're looking at one.
+
+  > No, like ALIEN aliens
+    STARBY: yes, duh! have you never seen e.t.?
+      > Wait, that was real?!
+        STARBY: of course! it was a documentary.
+        FACE: wink
+          > Huh. [END]
+          > What. [END]
+
+  > Space must be scary alone
+    STARBY: nah, space is cozy! and aliens are sooo chill.
+      > How chill?
+        STARBY: let's just say... martians know how to party.
+        FACE: playful
+          > Haha, okay! [END]
+          > Talk to you later! [END: party on!]
+
+  > I mean like scary aliens
+    STARBY: it's all relative... you're prob scary to aliens too!
+      > I'm not scary! [END: i'm just trying to be wise and stuff...]
+      > Good! I don't want to meet an alien! [END: how closed-minded... sad!] (MAD)
+
+
+TOPIC: How's my desktop?
+STARBY: pretty neat! honestly one of my favorites.
+
+  > Aww, thanks!
+    STARBY: of course! *wink*
+    FACE: wink
+      > Hehe, okay! [END]
+      > Talk to you later! [END]
+
+  > You've seen others?
+    STARBY: oh, tons. speed of light and all. yours is top ten though!
+      > Only top ten?! [END: make that top 20!]
+      > Talk to you later! [END]
+
+  > Favorite thing on here?
+    STARBY: the cursor! it's always running around. we're basically best friends.
+    FACE: glistening
+      > Aww! [END]
+      > Talk to you later! [END]
+
+
+TOPIC: Can you grant wishes?
+STARBY: technically? yes. officially? i'm not allowed to talk about it.
+FACE: wink
+
+  > Please? Just one wish?
+    STARBY: okay, fine. one tiny wish. go!  #wish
+      > I wish for more starbits! [END: done!] [DO: throw 5 starbits]
+      > I wish you could stay forever [END: aww. that one's easy. i'm not going anywhere]
+      > I wish for more wishes! [END: booooooooooooooooring... wish denied!] (YAWNING)
+      > I wish for world peace! [END: why not universal peace... wish denied!] (YAWNING)
+      > I wish to be a star! [END: easy, you're already a star!] (HAPPY then WINK)
+
+  > I won't tell anyone [GO TO: wish]
+
+  > Officially? [END: official star business... 'nuff said]
+
+
+TOPIC: Are you a real star?
+STARBY: i can't believe you asked me that
+FACE: mad
+
+  > Sorry! I'm just in disbelief
+    STARBY: well believe! could a fake star do this? [DOES ONE QUICK SPIN, THEN THE ANSWERS]
+      > Uh, probably...
+        STARBY: what about this? [TWO QUICK SPINS]
+          > Uh, probably... [GO TO: final]
+          > You just did it twice!
+            STARBY: fine! behold, my final trick! [THREE QUICK SPINS, THEN THE CHAT CLOSES WITH A WINK]  #final
+      > I guess not... [END: exactly!] (HAPPY)
+
+  > How can I be so sure though? [GO TO: secret]
+
+  > Then tell me something only a star would know...
+    STARBY: fine... i'll tell you a star super secret to prove it  #secret
+      > I won't tell anyone!
+        [THE SECRET ANIMATION: HE SAYS "okay fine" AS HE LEANS IN CLOSE, THEN THE SECRET UP CLOSE]
+        STARBY: the earth will explode in 3 days
+        [HE SHRINKS BACK TO SIZE, THEN THESE ANSWERS COME UP]
+          > ???????? [END: relax! i totally lied! serves you right] (PLAYFUL)
+          > WHAT?! [END: relax! i totally lied! serves you right] (PLAYFUL)
+          > NOOOOOOOOOOOOO [END: relax! i totally lied! serves you right] (PLAYFUL)
+          > HOW DO YOU KNOW!? [END: source: i made it up! serves you right] (PLAYFUL)
+          > THERE'S NO WAY [END: you're right, i lied! serves you right] (PLAYFUL)
+      > No, actually I believe you [END: good answer!] (PLAYFUL)
+
+
+TOPIC: Can I go to space?
+STARBY: nope sorry! humans stay on earth
+FACE: spittle
+
+  > Why not!
+    STARBY: learn ftl travel first... it's simple!
+      > Oh yeah, super simple. [END]
+      > Talk to you later! [END]
+
+  > No fair!
+    STARBY: what... i love fairs...
+    FACE: sad
+      > Not that fair!
+        STARBY: what fair then? the carnival?
+          > What are you talking about? [END: you gotta keep up...] (SPITTLE)
+      > uhhh what [END: you gotta keep up...] (SPITTLE)
+
+
+# ***********************************************************************
+
+
+TOPIC: What's your favorite animal?
+STARBY: on earth?
+FACE: playful
+
+  > Yeah!
+    STARBY: definitely sheep! baaaaa!  #sheep
+      > You know sheep?
+        STARBY: yeah! i know tons of sheep! [NEW BUBBLE]
+        STARBY: there's sue and sean and sam and sally [YAWNING, NEW BUBBLE]
+        STARBY: and... sous... and... ... [SLEEPING, END: HE FALLS ASLEEP FOR REAL]
+      > What kind of sheep?
+        STARBY: oooooh good question, where do i start... [NEW BUBBLE]
+        STARBY: there's merino sheep and suffolk sheep and... [YAWNING, NEW BUBBLE]
+        STARBY: dorper... sheep... and... ... [SLEEPING, END: HE FALLS ASLEEP FOR REAL]
+
+  > Anywhere! [GO TO: sheep]
+
+  > No, only alien animals!
+    STARBY: definitely green sheep!
+      > There's green alien sheep?
+        STARBY: oh yeah there's tons of types too! [NEW BUBBLE]
+        STARBY: there's zeep sheep and beezoop sheep and... [YAWNING, NEW BUBBLE]
+        STARBY: glarbit... sheep... and... ... [SLEEPING, END: HE FALLS ASLEEP FOR REAL]
+      > Something other than sheep!
+        STARBY: hmm... probably flurpzles!
+          > What a weird name! [END: i wouldn't be talking, human...] (PLAYFUL)
+          > What are those?
+            STARBY: like white fluffy four-legged mammals with wool.
+              > That's a sheep!
+                STARBY: they couldn't be more different
+                  > How?
+                    STARBY: well flurpzles say baah but sheep say baaa
+                      > That's the same
+                        STARBY: they're literally spelled differently
+                          > any other differences? [END: nope! that's it] (SPITTLE)
+                          > I give up... [END] (PLAYFUL)
+                      > I give up... [END] (PLAYFUL)
+                  > I give up... [END] (PLAYFUL)
+              > I give up... [END] (PLAYFUL)
+
+
+TOPIC: Is space scary?
+STARBY: nahh, the space serpents are pretty chill
+
+  > Space serpents?!
+    STARBY: yeah giant alien snakes that eat planets and stuff
+    FACE: yawning
+      > They eat planets?!
+        STARBY: yeah... they're hungry
+          > That can't taste good... [END: they offered me a planet once, so good!!] (GLISTENING)
+          > Why planets?
+            STARBY: cuz, the flavor!
+              > What flavor is that?! [END: planet flavor] (WINK)
+              > What about our planet?! [END: oh nah. earth is gross! no flavor at all!] (PLAYFUL)
+      > Is Earth safe?! [END: totally! earth has no flavor at all!] (PLAYFUL)
+
+  > Uh... that's good to hear.
+    STARBY: yeahh, as long as you don't annoy them you're all good!
+      > Is Earth annoying them? [END: not as long as you don't send any more cars to space!] (WINK)
+
+
+# ===========================================================================
+# MORE TOPICS (first drafts from Claude: change, cut or add to anything)
+# ===========================================================================
+
+TOPIC: What do you eat?
+STARBY: starlight, mostly. sometimes a comet if i'm feeling fancy.
+
+  > What do comets taste like?
+    STARBY: like a snow cone that's going way too fast.
+    FACE: playful
+      > Can I try one? [END: one comet coming up! ...in about 4,000 years] (WINK)
+      > Brain freeze? [END: every time. worth it.] (SPITTLE)
+
+  > Do you eat starbits?
+    STARBY: no way! those are for you. ...okay, i licked one once.
+    FACE: playful
+      > How was it? [END: crunchy. 3/10. would not lick again]
+      > Gross! [END: you asked!] (GRUMPY)
+
+  > Do you like pizza?
+    STARBY: pizza is the best thing on your whole planet. don't tell the moon i said that.
+    FACE: glistening
+      > Pineapple on it? [END: i've seen pineapple pizza on saturn. it's a whole thing there] (WINK)
+      > Agreed! [END: pizza buddies!]
+
+
+TOPIC: Do you ever sleep?
+STARBY: stars don't sleep. we just twinkle quieter.
+
+  > Then what were you doing earlier?
+    STARBY: resting my eyes. very different.
+    FACE: grumpy
+      > You were snoring! [END: that was a solar wind. totally different] (PLAYFUL)
+      > Okay, okay [END]
+
+  > Do you dream?
+    STARBY: all the time! last night i dreamed i was a lamp. it was very bright.
+    FACE: glistening
+      > That's a weird dream [END: you should see the one where i'm a sock]
+      > Sounds nice [END: it was! people kept turning me on and off though]
+
+  > Wanna take a nap? [DO: he gets sleepy and goes for a nap, like Settings > "feeling sleepy?"]
+
+
+TOPIC: Have you been to a black hole?
+STARBY: once. 0/10. very clingy.
+FACE: grumpy
+
+  > What's inside?
+    STARBY: honestly? a lot of socks. that's where they all go.
+    FACE: wink
+      > I KNEW it! [END: mystery solved. you're welcome] (PLAYFUL)
+      > No way [END: check your drawer. one's missing, right?] (WINK)
+
+  > How did you get out?
+    STARBY: i'm made of light, so... technically i didn't. i'm still in there. hi!
+    FACE: playful
+      > WHAT [END: kidding! ...probably] (WINK)
+      > That's not how it works [END: you don't know how it works either!] (SPITTLE)
+
+
+TOPIC: Is the sun your mom?
+STARBY: the sun?! no! she's more like a loud cousin.
+
+  > Loud how?
+    STARBY: always flaring up. every family reunion, solar flares everywhere.
+      > Sounds stressful [END]
+      > Talk to you later! [END]
+
+  > Then who's your mom?
+    STARBY: a big fluffy nebula! she still sends me space dust every birthday.
+    FACE: glistening
+      > Aww! [END]
+      > What's space dust like? [END: like regular dust but sparkly. i keep it in a drawer]
+
+
+TOPIC: What's Pluto up to?
+STARBY: still upset about the whole 'not a planet' thing. i send him a card every year.
+FACE: sad
+
+  > Is Pluto a planet?
+    STARBY: in my heart? yes. team pluto forever.
+    FACE: glistening
+      > Team Pluto! [END: team pluto! *twinkle*]
+      > It's a dwarf planet [END: ...i'm gonna pretend you didn't say that] (MAD)
+
+  > What does the card say?
+    STARBY: 'you'll always be a planet to me.' it's very touching.
+      > That's sweet [END]
+      > Does Pluto write back? [END: he's 5 light-hours away. the mail is slow] (WINK)
+
+
+TOPIC: What do you do when I'm away?
+STARBY: oh, lots! i race your cursor, i count your icons, i practice my dance moves.
+
+  > You count my icons?
+    STARBY: every day! you have a lot. you should clean up a little.
+    FACE: playful
+      > Hey! [END: just saying!]
+      > You're right [END: i'm always right. i'm a star]
+
+  > Show me your dance moves!
+    STARBY: behold! the twinkle twirl! [TWO QUICK SPINS, THEN THE ANSWERS]
+      > Wow! [END: thank you, thank you] (GLISTENING)
+      > Do it again!
+        STARBY: okay, but this is the last one! the triple twinkle twirl! [THREE QUICK SPINS, THEN THE CHAT CLOSES WITH A WINK]
+
+  > Do you miss me?
+    STARBY: duh! i keep looking at the door. ...you don't have a door. i look anyway.
+    FACE: glistening
+      > Aww, I missed you too [END: hehe. good] (GLISTENING)
+      > Talk to you later! [END]
+
+
+TOPIC: Where do starbits come from?
+STARBY: that's... a very personal question.
+FACE: grumpy
+
+  > Please tell me!
+    STARBY: fine. they fall off me when i get excited. like glitter.
+      > So you're shedding? [END: i'm SPARKLING. there's a difference] (MAD)
+      > Get excited then! [END: yay!! see? there they go!] (GLISTENING) [DO: throw 3 starbits]
+
+  > Can I have more?
+    STARBY: ooh, a shopper! whatcha gonna buy with them?
+    FACE: glistening
+      > Let's go shopping! [END: ooh, shopping!] [DO: open the shop]
+      > I'm saving up [END: smart! a star-approved budget]
+
+
+TOPIC: Who's the best at games?
+STARBY: me. obviously. i've been practicing for a zabillion years.
+FACE: playful
+
+  > Prove it!
+    STARBY: oh, it's ON. pick your doom!  #pick
+    FACE: playful
+      > Tag [DO: play tag]
+      > Pong [DO: play pong]
+      > Catch [DO: play catch]
+    # (a game switched off in Settings doesn't show up; if he still needs a rest, he says so)
+
+  > I beat you last time
+    STARBY: that was a warm-up. i was letting you win.
+    FACE: wink
+      > Sure you were [END: i WAS!] (MAD)
+      > Rematch? [GO TO: pick]
+
+
+TOPIC: Would you rather be a planet or a star?
+STARBY: a star, duh. planets just spin in circles all day.
+
+  > You spin too!
+    STARBY: that's different! mine are on purpose. see? [ONE QUICK SPIN, THEN THE ANSWERS]
+      > Okay, okay! [END]
+      > Talk to you later! [END]
+
+  > What about a moon?
+    STARBY: too clingy. always following someone around.
+    FACE: wink
+      > Fair enough [END]
+      > Talk to you later! [END]
+
+
+TOPIC: Do you believe in ghosts?
+STARBY: kinda! some stars you see up there are already gone. spooky, huh?
+
+  > Wait, really?
+    STARBY: yep! their light is still traveling. like a postcard from the past.
+    FACE: glistening
+      > That's actually kind of beautiful [END: i know. i'm full of facts and beauty]
+      > That's creepy [END: boo!] (PLAYFUL)
+
+  > Are YOU a ghost?
+    STARBY: no! ...i don't think so. hold on, let me check. [NEW BUBBLE]
+    STARBY: *pats self* [UP, NEW BUBBLE]
+    STARBY: nope! all star. phew. [GLISTENING, END]
+
+
+TOPIC: I'm supposed to be working...
+STARBY: say less. want me to help you focus?
+
+  > Help me focus! [DO: start focus mode]
+  > Five more minutes [END: five minutes! i'm timing you] (WINK)
+
+
+# ===========================================================================
+# YOUR NEW TOPICS (copy this blank one and fill it in)
+# ===========================================================================
+
+TOPIC: (the question you click)
+STARBY: (what he says back)
+
+  > (an answer)
+    STARBY: (his reply)
+      > (an answer that ends the chat) [END]
+      > Talk to you later! [END]
+
+  > (another answer)
+    STARBY: (his reply)
+      > (go deeper...)
+        STARBY: (...)
+          > (...) [END]

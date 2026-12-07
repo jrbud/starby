@@ -100,7 +100,7 @@ Also owns the list of `pet.mode` values: currently `'idle' | 'walk' | 'follow' |
   no countdown, no starbit drops, debug mood label hidden; `pet.hiding` tells `starbits.js` / `moodLabel.js`).
   He only hides just past an **edge of the usable screen** (behind the taskbar, or past the left / right / top
   edge); no windows. "Behind the edge" is a CSS clip on the pet element, so a peek shows only the part sticking
-  out. Every 4–9s he peeks out ~30px for 1.5s, and **each peek comes from a new random edge spot** (he moves
+  out. Every 1.5–3.5s he peeks out ~30px for 1.8s (about twice as often as before), and **each peek comes from a new random edge spot** (he moves
   there while fully hidden), so he isn't where you saw him hide. Touch him (or grab him) while he peeks → found:
   "you found me!" + 10 starbits. Not found in 150s → he comes out and wins. On the game buttons, the games timer
   (he hides on his own, P1-15) and the menu ("Play hide & seek"); never in invites (`invite: false`).
@@ -171,7 +171,9 @@ Also owns the list of `pet.mode` values: currently `'idle' | 'walk' | 'follow' |
   command's action counts. After a done command he waits until he's landed (+0.6s) before the next. Last the 15s →
   win, 8 starbits; lose → nothing taken. (There's no "open the shop" command: the shop takes him over and would
   end the game.) He isn't taken over (no `pet.mode`), so grabbing and
-  throwing work as usual.
+  throwing work as usual. **His usual reactions are off during the game** (`pet.gameFocus`): pokes don't make him mad,
+  throws/spins don't make him playful or dizzy, and clicks get no replies or poke warnings (mood.js, speech.js,
+  drag.js); taps during the game don't count toward getting mad afterwards.
 - [x] **P1-19 (Nice) Hoop Shot.** `events/hoopShot.js`, a game (invite "wanna play hoop shot?", game buttons,
   menu "Play hoop shot"). He flies to a launch spot on his side; a hoop appears on the far side (random height).
   **Right- or left-click and drag** him back like a slingshot, with the same look as the normal slingshot
@@ -199,6 +201,53 @@ Also owns the list of `pet.mode` values: currently `'idle' | 'walk' | 'follow' |
   good (saved in the pet page's localStorage, `starby.howTo.hidden`; no saved-state schema change). Team frame art
   (`button-hover.png` panel, `button-idle.png` buttons), Sour Gummy, shop yellow; `.hit` so it's clickable.
   DevTools: `starby.howTo()`, `starby.howToReset()`.
+
+- [x] **P1-22 (Nice) Memory (a chill game).** `events/memory.js`: invite "wanna play a memory game?", the dialogue's
+  **Chill** games (`dialogue/tree.js` CHILL_GAMES), tray "Play memory". He glides to the middle and one starbit of
+  every colour (team PNGs) pops out in a ring around him. He lights some up in order (each grows, glows and shakes),
+  then you click them in the same order (6s per click). **3 sets, harder each time:** 3 / 5 / 7 starbits, shown
+  faster each set. All 3 → 12 starbits; a wrong click or too slow → the right one lights up, "oops!", and 4 starbits
+  per set cleared. Starbits are `.hit` during the game; glow / grow / shake are CSS on the PNGs.
+
+- [x] **P1-23 (Nice) Asteroid Shuffle (a chill game).** `events/shuffle.js`: a shell game. Invite "wanna play asteroid
+  shuffle?", the dialogue's **Chill** games, tray "Play asteroid shuffle". He glides to the middle; 3 asteroids hover
+  above 3 spots and drop, the middle one covering him. 8 swaps along little arcs (one over, one under; 0.55s each,
+  a touch quicker each time, ~0.36s by the last), and he moves with his asteroid. All messages are in an on-screen box above the asteroids (chat theme, never his
+  speech bubble): the intro, "Which asteroid is Starby hiding behind? Click one!" and the result. Click one (12s); it
+  lifts (no hover glow). **Chat is off for the whole game:** he's hushed and the right-click dialogue is off
+  (`pet.hiding`, also used by hide and seek). Right → "you found me!" + 8 starbits; wrong / too slow → his asteroid lifts too. **Asteroids are a
+  PLACEHOLDER: the moon PNG** (`assets/events/moon.png`) until asteroid art exists; swap `ASTEROID_ART`.
+
+- [x] **P1-24 (Nice) Maze (an action game).** `events/maze.js`: drag Starby through a maze without touching the walls
+  ("operation" style). Invite "wanna try my maze?", the dialogue's **Action** games, tray "Play maze". A new random
+  maze each time (12×7 cells of 92px, fewer on small screens; one way through; tight: ~12px of wiggle room), walls = the team's `line.png` stroke
+  in yellow with the purple outline (CSS masks), exit marked by the starbit cluster. Left-drag him (a window capture
+  listener keeps drag.js from picking him up; he follows the cursor in 4px collision-checked steps (while held he spins a little and wobbles round a 6px circle
+  about the cursor, to make steering harder), so he can't skip
+  through walls; he can't leave the maze except via its entrance/exit pockets). Touch a wall = zap, back to the
+  start; 3 zaps = out. 90s moon timer. 8 bonus starbits in the maze, kept whatever happens. Out the exit → 15 +
+  bonus. DevTools: `starby.mazeInfo()`.
+
+- [x] **P1-25 (Nice) Black Hole (a sky event).** `events/blackHole.js`, on the 10–15 min sky timer with Star Shower and
+  Shooting Star (`HAPPENINGS`, category `'sky'`, priority 14). A black hole opens on screen (≥380px from him) for 10–15s
+  and pulls him in, harder up close (walking / throws fight it, so throws only get so far). You can grab him, but only
+  for 1.2s before he slips ("it's too strong!"), so keep grabbing and dragging him away. Saved → it collapses: "phew,
+  thank you... i'm not a fan of being spaghetti" + 5 starbits. Sucked in → he spins in, it closes, he's gone 5s (hidden,
+  hushed), then it opens elsewhere and spits him out flying: "oh wow... it's been years". **Black hole art is a
+  PLACEHOLDER: the moon PNG** darkened with a purple glow and spinning (CSS on the PNG); swap `HOLE_ART`. Dev: tray →
+  Developer → "Start black hole now".
+
+- [x] **P1-26 (Nice) A friend comes to visit.** `events/friend.js`, its own category (`'friend'`, priority 14) with
+  its own timer (every 20–40 min, when nothing else is running and you're around). Another Starby (a colour set and
+  a worn accessory he isn't wearing, drawn with `frames.js` / `accessories.js`, team art) hops in and says hi. Starby
+  asks "my friend came to visit! wanna meet them?" (event menu). **Yes** → "this is my ROLE, NAME, from PLACE, and
+  they're a JOB!" (random from lists); they wander for 2–5 min, chat now and then (team talkbox art), click them to
+  hear them, **right-click them to ask them to leave early**, **drag them around and throw them like Starby** (they glide,
+  slow down and bounce off the screen edges with Starby's wall-hit effect and a squash, then wander again; never past
+  an edge), then "i've got things to do! bye!" and hop off.
+  **No** → "yeah, they're not that cool anyway", Starby throws them: 3 edge bounces, then out past the edge. No
+  answer (15s) → they shrug and leave. While they visit, games / invites / dances don't start. Dev: tray → Developer
+  → "A friend visits now" (`starby.friendVisit()`).
 
 > **Events vs. behaviors.** Behaviors (`behaviors/`) are always-on habits. Events (`events/`) are scripted
 > sequences that take over the star at high priority, usually by setting their own `pet.mode` (behaviors
@@ -362,7 +411,7 @@ Also owns `pet.mood`, `pet.face` and `pet.goal` (proposed; see P3-6, agree with 
     - **balloon:** floats just above him on a string tied to his right hand, drifting behind his
       movement. The string is a code-drawn line (team-approved exception, noted in `claude.md`).
     - **UFO:** loops near him.
-    - **star trail:** streams behind whichever way he moves.
+    - **star tail:** streams behind whichever way he moves.
   - **`pet.js`:** the canvas now has room around his box for things that stick out (only the box is
     clickable), and draws worn accessories after his frame. `anchorOnScreen()` maps a body point through
     his spin and squash, so the string stays tied to his hand.
@@ -662,6 +711,61 @@ Also owns `pet.mood`, `pet.face` and `pet.goal` (proposed; see P3-6, agree with 
     - `games.js`: chip removed.
     - `starbits.js` (P2): no drops in `focus` mode.
     - `events/index.js`, `main.js`, `ipc.js`, `preload.js`.
+- [x] **New moods + focus flavors (framework; art pending).** Everything runs now on existing frames.
+  **Art to draw** (2048×2048, feet at y=1900 like every frame, one set per color folder `assets/sprite/<color>/`;
+  drop them in and they show on next launch, no code):
+  `sad-1/2` (lonely/sad; until then mad-1/2), `cheer-1/2` (pom-poms; until then happy-1/2),
+  `gamer-1/2` (controller in hand; until then idle-1), `watching-1/2` (eating popcorn; until then idle-1).
+  More frames / other speed = one line in `frames.js` FACES. Say which hand holds the prop so the lollipop
+  can move out of the way (`accessories.js` POSES). Someone with access should add these rows to `assets/README.md`.
+  - **Frames (`frames.js`):** faces can have a `fallback` face, used until their PNGs exist (own color set only).
+    The old `sad` face (mad frames) is now `grumpy`; `sad` is its own face (`sad-1/2`, falls back to grumpy).
+  - **Lonely sad (`mood.js`):** when bored, 30% (10% at night) he gets sad instead of sleepy (`pet.sadKind`
+    `'lonely'`). Clicks don't fix it; petting, the new dialogue branch ("What's wrong?" replaces "Let's chat!"
+    in `tree.js`) or starting a game do. Alone for 3 min → he naps it off. The 5s sulk after a declined
+    invite is unchanged (`sadKind 'sulk'`). DevTools: `starby.lonely()`, `starby.cheerUp()`.
+  - **Cheerleader (`behaviors/cheerleader.js`, new; mood `cheering` in `moods.js`):** 20 min in work apps
+    (activeWindow `editor` / `writing`; 5 min away resets) → he cheers in place for 60s with hops and lines.
+    Not during events or a focus you chose. DevTools: `starby.cheer()`, `starby.workClock()`.
+  - **Focus flavors (`events/focusFlavors.js`, new; `focus.js`):** a game window (not a launcher) now starts
+    focus too ("game time? lemme grab my controller!"; 30s grace for alt-tabbing). Parked, he shows the
+    `gaming` face during a game and `watching` during a fullscreen video, with their own click lines and a
+    murmur every 1.5–3 min. "Done focusing" during an automatic focus now sticks until it's over.
+    `activeWindow.js`: keys for launchers, video players and streaming sites.
+  - **Mad:** thrown or spun again while dizzy → mad. **Dizzy:** cursor circles only count if the whole loop
+    stays outside his body (`CIRCLE_CLEAR`), so tight circles on top of him no longer make him dizzy.
+  - **Other people's files touched:** `events/focus.js`, `frames.js`, `accessories.js` (comment only),
+    `dialogue/tree.js`, `behaviors/index.js` (registered cheerleader).
+- [x] **Secret (`events/secret.js`, new).** Now and then: "psst... wanna hear a secret?" [Yes! Tell me!] [No thanks].
+  No → the short sulk. Yes → he runs to the middle of the screen, glances left/right, then SLOWLY leans up to the
+  screen (`pet.zoom` up to ~45% of the screen height, tilting in) and either tells a secret (self-disclosure,
+  a bit embarrassing) or does the spittle.gif spit-laugh (30%); then zooms back to normal super fast.
+  Auto: rolled every minute, 10%, 15 min cooldown. DevTools: `starby.secret()`, `starby.secret('tell' | 'spit')`.
+  - **Shared file `pet.js`:** new `pet.zoom` (canvas CSS-scaled around his middle; more canvas pixels while
+    zoomed), `ctx.prepareCloseup` / `ctx.releaseCloseup` (sharp close-up frames + worn accessories, dropped after),
+    balloon/ufo/trail hidden while zoomed. `bubble.js`: the bubble goes above his zoomed head and grows up to 1.6×.
+    `frames.js`: `loadFaces()`. `events/index.js`: registered.
+- [x] **Questions: frozen and centered.** Every question (right-click dialogue and event menus: invites,
+  secret, friend, star quiz) freezes him first (`pet.freeze`, applied in `pet.js` after everything else
+  each frame), lets a hop/squash settle for 0.18s, THEN pops the boxes, centered on him; near an edge he
+  slides away first (event menus too, which used to shift the boxes instead). The waiting bounces in
+  `invite.js`, `secret.js` and `constellation.js` are gone.
+- [x] **Friend holds Starby's hand (`events/friend.js`).** The friend says a line as they hop on screen, then
+  takes Starby's hand (their hand anchor locked onto his every frame). While holding, nobody raises a hand
+  alone: arms-down faces only, and `armsUp` (new face, `idle-2`) only for both at once (when they meet, and
+  on Yes). Starby asks only after the friend's line is gone. No → "they're not that cool anyway" → (gone)
+  friend: "uhhh... whattt?" → (gone) Starby spins faster and faster, swinging them by the hand, lets go
+  while they're heading up, and they bounce around and fly off; he spins down to a stop.
+  Starby is owned (`pet.mode = 'friend'`) from the arrival until they let go.
+- [x] **Copycat redone (`events/copycat.js`).** He walks over to your cursor first, stops and says he's going
+  to copy you, then follows your cursor's path like a duckling: aims where it was ~0.45s ago (drifting),
+  springy chase with a little overshoot, a wobbly line, keeps a gap, gets distracted now and then and hurries
+  to catch up. Ends bored after 25s, or "where'd you go?" if the cursor leaves the screen. (The old
+  mirror-your-moves + wall-smack ending is gone.)
+- [x] **Flinch & run switched off** (`cursorReact.js` `FLINCH_ENABLED = false`; set true to bring it back).
+- [x] **Developer window:** Secret (asks first) / Secret: tell one / Secret: spit-laugh.
+- [ ] **Chat rework (planned):** "Let's chat!" shows 5 random topics each time. Script format + all current chats
+  in `chat-script.txt` (repo root): fill it in, then Claude converts it into `tree.js`.
 
 ---
 

@@ -5,9 +5,13 @@ const store = require('./store');
 const { SHOP_ITEMS, getItem } = require('../shared/shopCatalog');
 const { openShopWindow, setDisplayRect, petSay, setPreview, setPreviewColor, minimizeShop, closeShop } = require('./windows/shopWindow');
 const { openSettingsWindow } = require('./windows/settingsWindow');
+const { openTimerWindow, minimizeTimer, closeTimer, timerAlarmOn, timerAlarmOff } = require('./windows/timerWindow');
+const { openGoalsWindow, minimizeGoals, closeGoals, loadGoals, saveGoals } = require('./windows/goalsWindow');
 const settingsStore = require('./settingsStore');
-const { openAdminSettingsWindow } = require('./windows/adminSettingsWindow');
+const { openDevToolsWindow, handleDevCommand } = require('./windows/devToolsWindow');
 const adminSettingsStore = require('./adminSettingsStore');
+const statsStore = require('./statsStore');
+const startup = require('./startup');
 const { buildPetMenu } = require('./tray');
 const { createDefaultState } = require('../shared/stateSchema');
 const { getPetWindow } = require('./windows/petWindow');
@@ -24,7 +28,7 @@ function registerIpc() {
     const state = store.update((s) => {
       s.starbits = 0;
       s.owned = [...fresh.owned];
-      s.equipped = { ...fresh.equipped };
+      s.equipped = structuredClone(fresh.equipped);
     });
     const pet = getPetWindow();
     if (pet && !pet.isDestroyed()) pet.webContents.send('pet:command', { type: 'progress-reset' });
@@ -34,8 +38,16 @@ function registerIpc() {
   // ---- Starbits ----
   ipcMain.handle('starbits:collect', (_e, amount = 1) => {
     const n = Math.max(0, Math.floor(Number(amount) || 0));
+    statsStore.add({ starbitsCollected: n }); // lifetime stats (statsStore.js)
     return store.update((s) => { s.starbits += n; });
   });
+
+  // ---- Lifetime stats (statsStore.js; shown in Settings → Stats) ----
+  statsStore.get(); // load now: counts today in "days visited" (and sets "first met" once)
+  ipcMain.handle('stats:get', () => statsStore.get());
+  ipcMain.handle('stats:add', (_e, patch) => statsStore.add(patch)); // e.g. { throws: 1 }
+  ipcMain.handle('stats:game', (_e, name, outcome) => statsStore.game(name, outcome)); // 'start' | 'won' | 'lost'
+  ipcMain.handle('stats:time', (_e, seconds) => statsStore.time(seconds));
 
   // ---- Shop ----
   ipcMain.handle('shop:catalog', () => SHOP_ITEMS);
@@ -50,6 +62,7 @@ function registerIpc() {
       st.starbits -= item.price;
       st.owned.push(item.id);
     });
+    statsStore.add({ starbitsSpent: item.price, itemsBought: 1 }); // lifetime stats
     return { ok: true, state };
   });
 
@@ -58,7 +71,26 @@ function registerIpc() {
     const s = store.get();
     if (!item) return { ok: false, reason: 'unknown item' };
     if (!s.owned.includes(item.id)) return { ok: false, reason: 'not owned' };
-    const state = store.update((st) => { st.equipped[item.slot] = item.id; });
+    const state = store.update((st) => {
+      if (item.slot === 'color') st.equipped.color = item.id;
+      // Accessories: one per shop category, so this replaces what's worn in its category.
+      // "None" (no category) takes everything off.
+      else if (!item.category) st.equipped.accessories = {};
+      else st.equipped.accessories = { ...st.equipped.accessories, [item.category]: item.id };
+    });
+    return { ok: true, state };
+  });
+
+  // Take one accessory off (its category is then empty). Colors can't be taken off.
+  ipcMain.handle('shop:unequip', (_e, itemId) => {
+    const item = getItem(itemId);
+    const s = store.get();
+    if (!item || item.slot !== 'accessory') return { ok: false, reason: 'not an accessory' };
+    if (s.equipped.accessories?.[item.category] !== item.id) return { ok: false, reason: 'not worn' };
+    const state = store.update((st) => {
+      const { [item.category]: _off, ...rest } = st.equipped.accessories;
+      st.equipped.accessories = rest;
+    });
     return { ok: true, state };
   });
 
@@ -78,11 +110,47 @@ function registerIpc() {
   ipcMain.handle('settings:reset', () => settingsStore.reset());
   ipcMain.on('settings:open', () => openSettingsWindow());
 
+  // ---- Study timer window (focus menu → "Start a timer") ----
+  ipcMain.on('timer:open', () => openTimerWindow());
+  ipcMain.on('timer:minimize', () => minimizeTimer());
+  ipcMain.on('timer:close', () => closeTimer());
+  // ---- Goals checklist window (focus menu → "Let's set goals!"); its text lives in goals.md ----
+  ipcMain.on('goals:open', () => openGoalsWindow());
+  ipcMain.on('goals:minimize', () => minimizeGoals());
+  ipcMain.on('goals:close', () => closeGoals());
+  ipcMain.handle('goals:load', () => loadGoals());
+  ipcMain.on('goals:save', (_e, markdown) => saveGoals(markdown));
+  // A goal was ticked off: tell the pet, so Starby reacts (renderer/pet/events/focus.js).
+  ipcMain.on('goals:checked', (_e, counts) => {
+    const pet = getPetWindow();
+    const total = Math.max(0, Math.floor(Number(counts?.total) || 0));
+    const checked = Math.max(0, Math.min(total, Math.floor(Number(counts?.checked) || 0)));
+    if (pet && !pet.isDestroyed()) pet.webContents.send('pet:command', { type: 'goal-checked', total, checked });
+  });
+
+  // Time's up: tell the pet, so Starby says something (renderer/pet/events/focus.js).
+  ipcMain.on('timer:ended', () => {
+    timerAlarmOn(); // the timer window comes to the front (restored if minimized), above the shop
+    const pet = getPetWindow();
+    if (pet && !pet.isDestroyed()) pet.webContents.send('pet:command', { type: 'timer-ended' });
+  });
+
+  // The alarm was stopped (Stop / rewind): the timer goes back below the shop.
+  ipcMain.on('timer:alarm-off', () => timerAlarmOff());
+
+  // ---- Welcome window + run when Windows starts (windows/welcomeWindow.js, startup.js) ----
+  ipcMain.handle('startup:get', () => startup.get()); // { available, enabled }
+  ipcMain.handle('startup:set', (_e, on) => startup.set(Boolean(on)));
+  // "Let's go!": start Starby (main.js), then the welcome window closes.
+  ipcMain.on('welcome:done', (e) => BrowserWindow.fromWebContents(e.sender)?.finish?.());
+
   // ---- Admin Settings (starbits tuning overrides; see renderer/shared/starbitsTuning.js) ----
   ipcMain.handle('admin:get', () => adminSettingsStore.get());
   ipcMain.handle('admin:set', (_e, patch) => adminSettingsStore.set(patch));
   ipcMain.handle('admin:reset', () => adminSettingsStore.reset());
-  ipcMain.on('admin:open', () => openAdminSettingsWindow());
+  ipcMain.on('admin:open', () => openDevToolsWindow('admin')); // the Developer window's Admin Settings tab
+  // Developer window buttons (only accepted from that window: windows/devToolsWindow.js).
+  ipcMain.on('dev:command', (e, cmd) => handleDevCommand(e.sender, cmd));
 
   // ---- Pet window ----
   // Renderer toggles click-through depending on whether the cursor is over the sprite.

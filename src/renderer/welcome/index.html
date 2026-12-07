@@ -1,0 +1,78 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+    <title>hi! i'm starby!</title>
+    <link rel="stylesheet" href="welcome.css" />
+    <link rel="preload" as="image" href="../../../assets/menuIcons/white-square-idle.png" />
+    <link rel="preload" as="image" href="../../../assets/menuIcons/checked-box-idle.png" />
+    <link rel="preload" as="image" href="../../../assets/menuIcons/button-hover.png" />
+  </head>
+  <body>
+    <!-- Welcome window (src/main/windows/welcomeWindow.js), shown at launch before Starby loads until
+         "don't show this again". Written in Starby's own voice: all lowercase, like his speech bubbles.
+         Layout (welcome.css): the frame art fills the whole window; the panel sits inside its drawn
+         edge: Starby + hello on top, the letter scrolls in the middle, options + button at the bottom.
+         Starby himself is the team's sprite PNGs (happy-1 / happy-2, wink on hover), see welcome.js. -->
+    <div class="frame" aria-hidden="true"></div>
+    <div class="drag" aria-hidden="true"></div>
+
+    <div class="panel">
+      <header>
+        <img id="starby" class="starby" src="../../../assets/sprite/sunny/happy-1.png" alt="Starby" draggable="false" />
+        <h1>hi! i'm starby!</h1>
+        <p class="lead">a little star who lives on your desktop :)</p>
+      </header>
+
+      <div class="body">
+        <section>
+          <h2>interact with me..</h2>
+          <ul>
+            <li><b>drag</b> me around; let go mid-move to throw me. wheee!</li>
+            <li><b>right click</b> me to talk: games, shop, settings, focus time</li>
+            <li><b>hover</b> over starbits to catch them</li>
+            <li>my icon by your clock can <b>quit</b> me (i'll miss you!)</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>what i can see</h2>
+          <p>i only <b>look</b>, never touch:</p>
+          <ul>
+            <li>what <i>kind</i> of thing you copy (a link, a picture...), never what it says</li>
+            <li>the app or website you're using</li>
+            <li>spotify playing (i'll dance!) and calls (i'll be quiet)</li>
+            <li>battery, time of day, and when you step away</li>
+            <li>dark/light mode, monitors, and how busy your computer is</li>
+          </ul>
+          <p>
+            it all stays here: no internet, no account. i only save my stuff (starbits, settings,
+            stats) in my own folder and never change your files or apps. except: tick the box below
+            and i'll add myself to your windows startup list.
+          </p>
+        </section>
+      </div>
+
+      <footer>
+        <!-- What Starby calls you (settingsStore.userName; welcome.js saves it as you type). -->
+        <label class="name-row">
+          <span>what should i call you?</span>
+          <input id="name" type="text" maxlength="20" placeholder="your name" autocomplete="off" spellcheck="false" />
+        </label>
+        <label class="check" id="startup-row">
+          <input id="startup" type="checkbox" />
+          <span>wake me up when your computer starts</span>
+        </label>
+        <p class="hint" id="startup-hint" hidden>(downloaded app only)</p>
+        <label class="check">
+          <input id="hide" type="checkbox" />
+          <span>we've met! don't show this again</span>
+        </label>
+        <button id="go" type="button">let's go!</button>
+      </footer>
+    </div>
+
+    <script type="module" src="welcome.js"></script>
+  </body>
+</html>

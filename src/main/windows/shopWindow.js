@@ -16,12 +16,14 @@
 //     fires continuously while dragging on Windows, so the star follows the box live.
 //   - Coordinates: BrowserWindow bounds and the pet page's CSS px are both DIPs, so at 125% /
 //     150% scaling no extra conversion is needed.
-const { BrowserWindow } = require('electron');
+const { BrowserWindow, screen } = require('electron');
 const path = require('path');
-const { getPetWindow } = require('./petWindow');
+const { getPetWindow, reassertOnTop } = require('./petWindow');
 const { bringToFront } = require('./bringToFront');
 // Window size + page zoom, shared with the settings window (see menuSize.js).
-const { MENU_SCALE, MENU_WIDTH, MENU_HEIGHT } = require('./menuSize');
+const { MENU_SCALE } = require('./menuSize');
+// ...times the "UI size" setting (menuScale.js).
+const { menuWindowSize, trackMenuWindow } = require('./menuScale');
 
 let shopWindow = null;
 let displayRect = null; // { x, y, width, height } of the display box, in shop-page CSS px
@@ -45,6 +47,8 @@ function parkPet() {
   const content = shopWindow.getContentBounds();
   const petBounds = pet.getBounds();
   // displayRect is in the shop page's CSS px; the page is zoomed (menuSize.js), so × zoom = DIPs.
+  // (The UI size setting's extra CSS zoom, renderer/shared/menuZoom.js, is already in displayRect:
+  // getBoundingClientRect reports zoomed positions.)
   const zoom = shopWindow.webContents.getZoomFactor() || MENU_SCALE;
   sendToPet({
     type: 'shop-park',
@@ -59,14 +63,90 @@ const releasePet = () => sendToPet({ type: 'shop-release' });
 // always-on-top windows are ordered by which was raised last, so focusing/clicking the shop would
 // put it ABOVE the pet window and hide Starby standing in its display box. Every time the shop
 // is raised, move the pet window back on top (moveTop doesn't take focus).
+// (Dragging the shop is handled in petWindow.js, which re-raises Starby whenever any window moves.)
 function keepPetAbove() {
   const pet = getPetWindow();
   if (pet && !pet.isDestroyed()) pet.moveTop();
+  reassertOnTop();
+}
+
+// The shop ranks above Settings: when Settings is raised (focused, shown, dragged...), the shop
+// goes back on top of it, and Starby stays on top of both. Called from settingsWindow.js.
+// Doesn't take focus, so you can still type in Settings.
+//
+// FLICKER: this runs on every 'move' step while Settings is dragged, so it must never take Starby
+// off the top, even for an instant:
+//   - moveAbove(settings) slots the shop JUST above Settings. (moveTop() would put it above
+//     Starby too until he was raised again: a visible flash every step.)
+//   - `full: false` (while dragging): no off-then-on re-assert of the pet window; that briefly
+//     drops him out of always-on-top, which is the flicker. The full re-assert waits for 'moved'.
+function keepShopAboveSettings(settingsWin, { full = true } = {}) {
+  if (!shopWindow || shopWindow.isDestroyed() || shopWindow.isMinimized() || !shopWindow.isVisible()) return;
+  if (settingsWin && !settingsWin.isDestroyed()) {
+    try {
+      shopWindow.moveAbove(settingsWin.getMediaSourceId());
+    } catch {
+      shopWindow.moveTop(); // (moveAbove can't find the window: fall back)
+    }
+  } else {
+    shopWindow.moveTop();
+  }
+  const pet = getPetWindow();
+  if (pet && !pet.isDestroyed()) pet.moveTop();
+  if (full) reassertOnTop();
+}
+
+/**
+ * Keep `win` below the shop for good (the study timer, the goals checklist), the same way Settings
+ * is: whenever it's raised, shown, restored or dragged, the shop slots back above it (and Starby
+ * above both). Call once after creating the window, and right after bringing it to the front.
+ */
+// `unless()` (optional): while it returns true, `win` is allowed above the shop (the study timer
+// while its alarm rings, timerWindow.js).
+function rankBelowShop(win, { unless = () => false } = {}) {
+  if (!win || win.isDestroyed()) return;
+  const full = () => { if (!unless()) keepShopAboveSettings(win); };
+  win.on('focus', full);
+  win.on('show', full);
+  win.on('restore', full);
+  win.on('moved', full);
+  win.on('move', () => { if (!unless()) keepShopAboveSettings(win, { full: false }); }); // light while dragging (no flicker)
 }
 
 function raiseShop() {
   bringToFront(shopWindow, { stayOnTop: true });
   keepPetAbove();
+}
+
+// SPACE PARALLAX: the space behind the shop art drifts with the mouse anywhere on the monitor
+// (renderer/shop/spaceParallax.js). The page only gets mousemove while the cursor is over it, so
+// this polls the screen cursor (read-only) ~30×/s while the shop is open and on screen, and sends
+// where it is on its monitor as -1..1 on 'shop:cursor', only when it changed.
+const CURSOR_POLL_MS = 33;
+let cursorTimer = null;
+let lastCursor = '';
+
+function sendCursor() {
+  if (!shopWindow || shopWindow.isDestroyed()) return stopCursorPoll();
+  if (shopWindow.isMinimized() || !shopWindow.isVisible()) return;
+  const p = screen.getCursorScreenPoint();
+  const b = screen.getDisplayNearestPoint(p).bounds;
+  const x = Math.max(-1, Math.min(1, ((p.x - b.x) / b.width) * 2 - 1));
+  const y = Math.max(-1, Math.min(1, ((p.y - b.y) / b.height) * 2 - 1));
+  const key = `${x.toFixed(3)},${y.toFixed(3)}`;
+  if (key === lastCursor) return;
+  lastCursor = key;
+  shopWindow.webContents.send('shop:cursor', { x, y });
+}
+
+function startCursorPoll() {
+  if (!cursorTimer) cursorTimer = setInterval(sendCursor, CURSOR_POLL_MS);
+}
+
+function stopCursorPoll() {
+  clearInterval(cursorTimer);
+  cursorTimer = null;
+  lastCursor = '';
 }
 
 // Shop is back on screen: park him again and put the try-on back on.
@@ -85,8 +165,7 @@ function openShopWindow() {
   }
 
   shopWindow = new BrowserWindow({
-    width: MENU_WIDTH,
-    height: MENU_HEIGHT,
+    ...menuWindowSize(),
     useContentSize: true,
     title: 'sprite.exe — shop',
     frame: false,
@@ -108,8 +187,10 @@ function openShopWindow() {
     },
   });
 
+  trackMenuWindow(shopWindow); // resizes live with the UI size slider
   shopWindow.once('ready-to-show', raiseShop);
   shopWindow.loadFile(path.join(__dirname, '..', '..', 'renderer', 'shop', 'index.html'));
+  shopWindow.webContents.on('did-finish-load', () => { lastCursor = ''; startCursorPoll(); });
   shopWindow.on('focus', keepPetAbove); // clicking the shop raises it: keep Starby above it
   shopWindow.on('move', parkPet);
   shopWindow.on('restore', returnPet);
@@ -117,6 +198,7 @@ function openShopWindow() {
   shopWindow.on('minimize', releasePet);
   shopWindow.on('hide', releasePet);
   shopWindow.on('closed', () => {
+    stopCursorPoll();
     shopWindow = null;
     displayRect = null;
     preview = null;
@@ -159,4 +241,4 @@ function setPreviewColor(id) {
 const minimizeShop = () => shopWindow?.minimize();
 const closeShop = () => shopWindow?.close();
 
-module.exports = { openShopWindow, setDisplayRect, petSay, setPreview, setPreviewColor, minimizeShop, closeShop };
+module.exports = { openShopWindow, keepShopAboveSettings, rankBelowShop, setDisplayRect, petSay, setPreview, setPreviewColor, minimizeShop, closeShop };

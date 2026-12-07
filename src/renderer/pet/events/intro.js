@@ -21,9 +21,12 @@
 // Title art is 8138×4096; each frame is shrunk ONCE to the size it's shown at (like frames.js),
 // so we never keep ~130MB per full-size frame around. The files themselves are never changed.
 import { launch } from '../behaviors/drag.js';
+import { strikePose } from '../behaviors/mood.js';
+import { FACES } from '../frames.js';
 import { petBounds, rand } from '../behaviors/motion.js';
 import { lineBag } from '../behaviors/chatter.js';
 import { sfx } from '../../shared/sfx.js';
+import { loadingMoon } from '../loadingMoon.js';
 
 // ---- Tuning ----
 const TITLE_DIR = '../../../assets/title'; // relative to src/renderer/pet/index.html
@@ -44,6 +47,7 @@ const LAUNCH_VX = [700, 1000];
 const LAUNCH_VY = [250, 450];
 const LAUNCH_SPIN = [4, 7];
 const LAND_TIMEOUT = 25; // seconds: greet anyway if he's still bouncing around by then
+const OPENSESAME_FOR = FACES.opensesame.files.length * FACES.opensesame.every; // play it once (1.52s)
 const SPAWN_QUIET = 1; // seconds after he's flung on screen before he may say anything (pet.quietUntil)
 const LAUNCH_SOUND_LEAD_MS = 200; // launch.mp3 starts this long before the title slams in
 const GREETING_MS = 2800;
@@ -52,13 +56,13 @@ const GREETING_MS = 2800;
 const MIN = 60;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
-const FIRST_TIME = ["hi! i'm starby!", 'i live on your screen now :)', 'catch the starbits i drop!'];
+const FIRST_TIME = ["hi {name}! i'm starby!", 'i live on your screen now :)', 'catch the starbits i drop!'];
 const GREETINGS = [
   // [away for less than (seconds), lines]
-  [10 * MIN, lineBag(['back already?', 'oh! hi again!', 'that was quick!', 'hi hi!'])],
-  [6 * HOUR, lineBag(['welcome back!', 'hiya!', 'missed me?', 'yay, you\'re here!'])],
-  [2 * DAY, lineBag(['hey, you\'re back!', 'good to see you again!', 'there you are!', 'morning? evening? hi!'])],
-  [7 * DAY, lineBag(['long time no see!', 'i missed you!', 'where\'d you go?!'])],
+  [10 * MIN, lineBag(['back already?', 'oh! hi again!', 'that was quick!', 'hi hi!', 'hi again, {name}!'])],
+  [6 * HOUR, lineBag(['welcome back!', 'hiya!', 'missed me?', 'yay, you\'re here!', 'welcome back, {name}!'])],
+  [2 * DAY, lineBag(['hey, you\'re back!', 'good to see you again!', 'there you are!', 'morning? evening? hi!', 'there you are, {name}!'])],
+  [7 * DAY, lineBag(['long time no see!', 'i missed you!', 'where\'d you go?!', 'i missed you, {name}!'])],
   [Infinity, lineBag(['long time no see!!', 'it\'s been forever!', 'i thought you forgot about me...'])],
 ];
 const SEEN_KEY = 'starby:lastSeenAt';
@@ -94,12 +98,14 @@ function loadImage(src) {
   });
 }
 
-// Load the 4 title frames one at a time, each shrunk to w×h right away.
+// Load the 4 title frames one at a time, each shrunk to w×h right away. These huge PNGs are most
+// of the in-app loading time, so each one fills the loading moon (../loadingMoon.js) from 30% to 100%.
 async function loadTitleFrames(w, h) {
   const frames = [];
   for (const src of TITLE_FILES) {
     const img = await loadImage(src);
     frames.push(await createImageBitmap(img, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }));
+    loadingMoon.reach(0.3 + 0.7 * (frames.length / TITLE_FILES.length));
   }
   return frames;
 }
@@ -170,6 +176,8 @@ function greet(ctx) {
     ctx.after(wait + 0.05, () => greet(ctx), 'intro greeting (after spawn quiet)');
     return;
   }
+  // Wakes up and waves (frames.js 'opensesame') as he says hello. Once through, then his normal face.
+  strikePose(ctx, 'opensesame', OPENSESAME_FOR);
   const firstTime = lastSeenBeforeThisRun == null && !hasSave;
   if (firstTime) {
     // A little introduction, one line after another.
@@ -220,6 +228,8 @@ export default {
     try {
       const frames = await withTimeout(loadTitleFrames(w, h), LOAD_TIMEOUT_MS);
       if (phase !== 'loading') { frames.forEach((f) => f.close?.()); return; } // stopped meanwhile
+      await loadingMoon.finish(); // full moon, fade out; then the title (no-op on a replay)
+      if (phase !== 'loading') { frames.forEach((f) => f.close?.()); return; } // stopped meanwhile
       // launch.mp3 leads the title by LAUNCH_SOUND_LEAD_MS so its hit lands with the slam.
       sfx.play('launch');
       await new Promise((r) => setTimeout(r, LAUNCH_SOUND_LEAD_MS));
@@ -228,6 +238,7 @@ export default {
       phase = 'title';
     } catch (err) {
       console.warn('[intro] title art not shown:', err.message);
+      await loadingMoon.finish();
       if (phase === 'loading') launchStarby(ctx); // no title: just launch him
     }
   },
