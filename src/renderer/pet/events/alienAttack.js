@@ -57,6 +57,7 @@ import { goodbyeBurst } from '../behaviors/fx.js';
 import { createEffects } from '../effects.js';
 import { createActorBubble, roomStep } from '../actorBubble.js';
 import { showMenu, closeMenu } from '../dialogue/dialogue.js';
+import { applyDuckClip, clearDuckClip } from '../hideBehindTaskbar.js'; // ducking behind the taskbar (shared with the other hiding event)
 import { sfx } from '../../shared/sfx.js';
 
 // ---- Tuning ----
@@ -261,18 +262,6 @@ function setFloatersVisible(ctx, on) {
 function setVisible(ctx, on) {
   ctx.petEl.style.opacity = on ? '' : '0';
   setFloatersVisible(ctx, on);
-}
-// Ducking behind the taskbar: everything of him below the usable screen's bottom edge is clipped away.
-function applyDuckClip(ctx, a) {
-  const { pet, petEl } = ctx;
-  const cut = clamp(pet.y + pet.size - a.bottom, 0, pet.size);
-  petEl.style.clipPath = cut > 0 ? `inset(0px 0px ${cut}px 0px)` : '';
-  const gone = cut >= pet.size - 0.5;
-  petEl.style.opacity = gone ? '0' : '';
-  setFloatersVisible(ctx, cut <= 0);
-}
-function clearDuckClip(ctx) {
-  ctx.petEl.style.clipPath = '';
 }
 function moveHimToward(pet, tx, ty, speed, dt) {
   const dx = tx - pet.x;

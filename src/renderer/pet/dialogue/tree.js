@@ -1007,6 +1007,8 @@ export const TREE = {
   dev: {
     line: ['beep boop. developer mode!', 'psst... secret menu!'],
     options: [
+      // The Developer window (Actions + Admin Settings tabs). This menu is the ONLY way to open it
+      // (it's not in the tray menu).
       { label: 'Admin settings', action: 'admin' },
       { label: 'Star shower now', action: 'starby:happening:star-shower' },
       { label: 'Shooting star now', action: 'starby:happening:shooting-star' },
