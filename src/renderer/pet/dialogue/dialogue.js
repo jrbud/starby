@@ -61,6 +61,7 @@ import { burstStarbits } from '../behaviors/starbits.js';
 import { tellChatSecret } from '../events/secret.js';
 import { TICK_SECONDS } from '../core/clock.js';
 import { createTalkbox, loadTalkbox, talkboxReady, takeSpeech, releaseSpeech, onSpeechBubbleShown } from '../talkbox.js';
+import { SPEECH_SIZE } from '../bubble.js';
 import { sfx } from '../../shared/sfx.js';
 import { menuScale, chatScale, fontScale } from '../uiScale.js';
 import { fillName } from '../userName.js';
@@ -96,8 +97,11 @@ const BOIL_GRAIN = 0.04; // noise frequency: lower = broader, gentler waves
 // The button art (1871×687) has ~55px of empty margin, then the hand-drawn border, then the flat
 // fill from ~120px in: slice there, so the edges keep their look and the fill stretches.
 const SLICE = 120;
-const TALK_FONT = 21; // px, his line in the dialogue
-const TALK_MAX = 280; // px: his line wraps past this
+// His line in the dialogue: the SAME text size, wrap width and padding as his left-click speech
+// bubble (../bubble.js SPEECH_SIZE), so both look equally big. (Was 21px / 280px / 16×9 padding,
+// bigger than the speech bubble.) Both are then scaled by Chat size + Font size.
+const TALK_FONT = SPEECH_SIZE.fontSize; // px
+const TALK_MAX = SPEECH_SIZE.maxText; // px: his line wraps past this
 // Chat stage directions (tree.js `spin`, `more`, answer-less nodes):
 const SPIN_TURN_S = 0.32; // seconds per quick spin (2 spins = 0.64s...)
 const SPIN_LEAD_S = 0.35; // his line shows this long before he starts spinning
@@ -406,7 +410,7 @@ function makeSay() {
   const base = { w: 0, h: 0, slot: { x: 0, y: 0 }, from: { x: 0, y: 0 }, kind: 'wait', start: 0, dur: 0, tailFrac: 0.5 };
   if (talkboxReady()) {
     const fs = fontScale(); // Font size setting: bigger text, wraps proportionally wider
-    const tb = createTalkbox({ fontSize: TALK_FONT * fs, maxText: TALK_MAX * fs, padX: 16, padY: 9, className: 'dlg-slot' }); // not a button: clicking it = clicking away
+    const tb = createTalkbox({ fontSize: TALK_FONT * fs, maxText: TALK_MAX * fs, padX: SPEECH_SIZE.padX, padY: SPEECH_SIZE.padY, className: 'dlg-slot' }); // not a button: clicking it = clicking away
     root.appendChild(tb.el);
     return { ...base, el: tb.el, tb, talk: true };
   }

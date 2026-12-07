@@ -18,6 +18,25 @@
     <!-- The background art (assets/backgrounds/shop.png) has "SHOP" written on it. -->
     <h1 class="sr-only">Shop</h1>
     <div class="menu-drag"></div>
+    <!-- The section titles' dark outline around the WORD and its underline (shop.css
+         .section-toggle .label; the ▲/▼ arrow has its own triangle-shaped outline there): grows a
+         smooth halo out of their shape and puts the text back on top. Blur the shape, then cut the blur off sharply (the steep slope) a few px out: that
+         edge follows every curve, unlike stacked text-shadows, which looked jagged. Thicker outline:
+         raise stdDeviation (much past ~3.5 the insides of letters start filling in). -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <filter id="title-outline" x="-15%" y="-35%" width="130%" height="170%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="blur" />
+        <feComponentTransfer in="blur" result="grown">
+          <feFuncA type="linear" slope="30" intercept="-2" />
+        </feComponentTransfer>
+        <feFlood flood-color="#2b2236" />
+        <feComposite in2="grown" operator="in" result="halo" />
+        <feMerge>
+          <feMergeNode in="halo" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+    </svg>
     <button id="close" class="close-button" title="Close" aria-label="Close shop">
       <img class="idle" src="../../../assets/menuIcons/x-idle.png" alt="" draggable="false" />
       <img class="hover" src="../../../assets/menuIcons/x-hover.png" alt="" draggable="false" />
