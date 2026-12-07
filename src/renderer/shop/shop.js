@@ -115,6 +115,22 @@ const ITEM_LINES = {
     tryOn: ['i\'m flower royalty!', 'it smells like spring', 'do the flowers suit me?'],
     bought: ['i feel so pretty!', 'thank you! i\'ll water it every day'],
   },
+  tie: {
+    tryOn: ['so professional!', 'business, business, business', 'executive starby!', ],
+    bought: ['thank you!', 'now i\'m ready for all my meetings!'],
+  },
+  lollipop: {
+    tryOn: ['can i lick it just once?', 'ooh yummy!', 'i need it!'],
+    bought: ['mine! all mine! thank you!', 'i\'m gonna try it right now!'],
+  },
+  balloon: {
+    tryOn: ['wow a balloon!', 'i hope i don\'t float away with this', 'so fun!'],
+    bought: ['yay! thank you!', 'i\' hold on to it extra tight!'],
+  },
+  startail: {
+    tryOn: ['i feel like a constellation!', 'they\'re like a bunch of little friends!', 'oh my stars!'],
+    bought: ['i\'m extra sparkly now, thank you!', 'thank you thank you!'],
+  },
   swirlpop: {
     tryOn: ['ooh, a rainbow swirl!', 'can i lick it just once?', 'it\'s almost as big as my eye!'],
     bought: ['mine! all mine! thank you!', 'it tastes like every color'],
