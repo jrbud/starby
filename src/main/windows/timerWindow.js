@@ -19,6 +19,7 @@ const settingsStore = require('../settingsStore');
 const { bringToFront } = require('./bringToFront');
 // Never above the shop: it ranks higher, like it does over Settings (shopWindow.js).
 const { keepShopAboveSettings, rankBelowShop } = require('./shopWindow');
+const { getPetWindow, reassertOnTop } = require('./petWindow');
 
 const DESIGN_WIDTH = 308; // keep in sync with src/renderer/timer/timer.js and timer.css
 const DESIGN_HEIGHT = 307;
@@ -62,7 +63,30 @@ settingsStore.onChange((s) => {
 // shop goes back above it straight after).
 function raise() {
   bringToFront(timerWindow, { stayOnTop: true });
-  keepShopAboveSettings(timerWindow);
+  if (!ringing) keepShopAboveSettings(timerWindow);
+}
+
+// TIME'S UP: the timer comes to the front of everything (even the shop; only Starby stays above
+// it), restored first if it was minimized, so you see it ring. It stays above the shop until the
+// alarm is stopped (Stop / rewind / closing the window), then the shop ranks above it again.
+// (renderer/timer/timer.js → 'timer:ended' / 'timer:alarm-off' → ipc.js.)
+let ringing = false;
+function timerAlarmOn() {
+  ringing = true;
+  const win = timerWindow;
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  if (!win.isVisible()) win.show();
+  bringToFront(win, { stayOnTop: true }); // in front of every window (bringToFront.js), shop included
+  win.moveTop();
+  const pet = getPetWindow();
+  if (pet && !pet.isDestroyed()) pet.moveTop(); // ...but Starby stays on top of it
+  reassertOnTop();
+}
+function timerAlarmOff() {
+  if (!ringing) return;
+  ringing = false;
+  if (timerWindow && !timerWindow.isDestroyed()) keepShopAboveSettings(timerWindow); // shop back on top
 }
 
 function openTimerWindow() {
@@ -93,14 +117,14 @@ function openTimerWindow() {
       backgroundThrottling: false,
     },
   });
-  rankBelowShop(timerWindow); // the shop slots back above it whenever it's raised / moved
+  rankBelowShop(timerWindow, { unless: () => ringing }); // the shop slots back above it whenever it's raised / moved (not while ringing)
   timerWindow.once('ready-to-show', raise);
   timerWindow.loadFile(path.join(__dirname, '..', '..', 'renderer', 'timer', 'index.html'));
-  timerWindow.on('closed', () => { timerWindow = null; });
+  timerWindow.on('closed', () => { timerWindow = null; ringing = false; });
   return timerWindow;
 }
 
 const minimizeTimer = () => timerWindow?.minimize();
 const closeTimer = () => timerWindow?.close();
 
-module.exports = { openTimerWindow, minimizeTimer, closeTimer };
+module.exports = { openTimerWindow, minimizeTimer, closeTimer, timerAlarmOn, timerAlarmOff };

@@ -136,7 +136,7 @@ const LINES = {
   goalDone: lineBag(['one down!', 'good progress!', 'check!', 'boom!', 'go go go!']),
   allGoalsDone: lineBag(['all done!', 'wow you\'re so dedicated!', 'tens across the board', 'is it snack time?', 'great job :0', 'so smart :)', 'look at you!', 'you\'re a star!']),
   timerEnded: lineBag(['ding ding ding!', 'time\'s up!', 'is it snack time?', 'the timer\'s done!', 'break time! you\'ve earned it ;3', 'ok timer... we hear you', 'ok done for now :)']),
-  study: lineBag(['stay focused!', 'keep  up to good work!', 'you shine bright!', 'wow so focused :o', 'me when i\'m focused', 'you\'re doing great :3', 'ok studious!', '*hums*', 'la la laa~', 'i like seeing your progress :)', 'maybe i\'ll work too... jk', 'you\'re doing great!']),
+  study: lineBag(['stay focused!', 'keep up to good work!', 'you shine bright!', 'wow so focused :o', 'me when i\'m focused', 'you\'re doing great :3', 'ok studious!', '*hums*', 'la la laa~', 'i like seeing your progress :)', 'maybe i\'ll work too... jk', 'you\'re doing great!']),
 };
 
 let endFocus = null;
