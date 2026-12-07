@@ -1,7 +1,6 @@
 // Makes SMALL COPIES of the art the shop shows, in assets/shop-small/ (same sub-folders and file
 // names). The originals are never touched; the copies are only shrunk (and the space background
 // cut to the centered square the shop shows). Nothing else about the art changes.
-// Team-approved exception to the "Claude never edits art" rule (see CLAUDE.md).
 //
 // Why: the shop draws 2048×2048 PNGs at ~64px; loading the full files made Starby drop frames.
 //
