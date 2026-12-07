@@ -61,7 +61,7 @@ const SHOP_ITEMS = [
   { id: 'accessory-lollipop', slot: 'accessory', name: 'Lollipop', price: 40, value: 'lollipop', place: 'leftHand', category: 'hand' },
   { id: 'accessory-balloon', slot: 'accessory', name: 'Balloon', price: 80, value: 'balloon', place: 'rightHand', category: 'hand' },
   { id: 'accessory-startail', slot: 'accessory', name: 'Star Tail', price: 90, value: 'startail', place: 'trail', category: 'hand' },
-  { id: 'accessory-sneakers', slot: 'accessory', name: 'Shoes', price: 60, value: 'sneakers', place: 'feet', category: 'shoes' },
+  { id: 'accessory-sneakers', slot: 'accessory', name: 'Sneakers', price: 60, value: 'sneakers', place: 'feet', category: 'shoes' },
   { id: 'accessory-boots', slot: 'accessory', name: 'Boots', price: 60, value: 'boots', place: 'feet', category: 'shoes' },
   { id: 'accessory-ufo', slot: 'accessory', name: 'UFO', price: 120, value: 'ufo', place: 'companion', category: 'buddies' },
   // More buddies (how each moves: renderer/pet/floaters.js). One buddy at a time, like the rest.
