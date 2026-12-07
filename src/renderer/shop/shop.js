@@ -2,8 +2,10 @@
 //
 //   - Left: wallet (top-left), the display box Starby stands in, and one Buy / Equip button
 //     that acts on the selected item.
-//   - Right: "Colors" plus one dropdown per accessory category (Head, Hand, Shoes, Buddies,
-//     Trails; all closed when the shop opens) listing the items. Price (with the starbit icon) only on items you don't own yet.
+//   - Right: a grid of category boxes (Colors, Head, Hand, Shoes, Buddies, Trails), icon only
+//     (the name is the box's tooltip). Clicking one opens that category's page: a Back button and
+//     the category name, then a grid of item boxes (art, name, and the price on items you don't
+//     own yet). Clicking an item selects it (Starby tries it on); the Buy / Equip button acts on it.
 //   - Starby talks for the shop: picking an item you don't own, or pressing a grey Buy button
 //     (not enough starbits), makes him say something (window.sprite.shopSay → pet window).
 //
@@ -13,24 +15,33 @@
 // The display box's position is sent to the main process (setShopDisplayRect) so Starby can
 // run into it: see src/main/windows/shopWindow.js and src/renderer/pet/events/shop.js.
 import { accessoryDef } from '../pet/accessories.js';
+import { loadSmall, loadSmallCropped, preloadFull } from './smallImages.js';
+import { spaceReady } from './spaceParallax.js';
 
 const api = window.sprite;
 
 const ASSETS = '../../../assets'; // relative to src/renderer/shop/index.html
-// Dropdowns, in order. Accessories are split by their `category` (src/shared/shopCatalog.js).
+// Small copies of the art for the shop (scripts/make-shop-images.js). Icons fall back to the
+// original file when a copy is missing (new art added without re-running the script).
+const SMALL = `${ASSETS}/shop-small`;
+// Category boxes, in order. Accessories are split by their `category` (src/shared/shopCatalog.js).
 // A new category = one line here plus `category: '<key>'` on its items.
+// icon: what its box shows, always existing team art (never a drawn stand-in):
+//   { sprite: '<set>' } = that skin's idle-1.png; { accessory: '<value>' } = that accessory's PNG.
 const SECTIONS = [
-  { key: 'color', title: 'Colors', open: false, match: (i) => i.slot === 'color' },
+  { key: 'color', title: 'Colors', icon: { sprite: 'sunny' }, match: (i) => i.slot === 'color' },
   ...[
-    ['head', 'Head'],
-    ['hand', 'Hand'],
-    ['shoes', 'Shoes'],
-    ['buddies', 'Buddies'],
-    ['trails', 'Trails'], // rainbow, neon, motion blur (pet/behaviors/trail.js) + flag ribbons (ribbon.js)
-  ].map(([cat, title]) => ({
+    ['head', 'Head', 'tophat'],
+    ['hand', 'Hand', 'lollipop'],
+    ['shoes', 'Shoes', 'sneakers'],
+    ['buddies', 'Buddies', 'ufo'],
+    // rainbow, neon, motion blur (pet/behaviors/trail.js) + flag ribbons (ribbon.js). Drawn by code,
+    // no PNG, so no icon yet: its box shows the name (categoryBox).
+    ['trails', 'Trails', null],
+  ].map(([cat, title, icon]) => ({
     key: `accessory-${cat}`,
     title,
-    open: false, // every section starts closed; click a heading to open it
+    icon: icon ? { accessory: icon } : null,
     match: (i) => i.slot === 'accessory' && i.category === cat,
   })),
 ];
@@ -38,7 +49,7 @@ const SECTIONS = [
 let catalog = [];
 let state = null;
 let selectedId = null;
-const openSlots = new Set(SECTIONS.filter((s) => s.open).map((s) => s.key));
+let openCategory = null; // key of the category page being shown, or null = the category boxes
 
 const $ = (id) => document.getElementById(id);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -148,153 +159,187 @@ const selectedItem = () => catalog.find((i) => i.id === selectedId) || null;
 function starbitIcon() {
   const img = document.createElement('img');
   img.className = 'starbit-icon';
-  img.src = `${ASSETS}/starbits/cluster.png`;
+  img.src = `${SMALL}/starbits/cluster.png`;
   img.alt = '';
   return img;
 }
 
-// ---- Accessory icons ----
-// Each accessory PNG (assets/accessories/, hand-drawn by the team) is a full 2048×2048 canvas
-// with the item somewhere on it, so for a row icon we find the drawn part once (its
-// non-transparent bounds, measured on a 256px copy) and draw just that, fitted into the icon.
-// The art itself is never changed.
-const ICON_CSS = 22;
-const MEASURE = 256;
-const accessoryCrops = new Map(); // file → Promise<{ img, sx, sy, sw, sh } | null>
+// ---- Item icons ----
+// The art files are big (2048×2048), so icons are drawn from small copies made once per file
+// (smallImages.js: decoded, shrunk, the full-size copy let go). That keeps opening the shop
+// smooth. Accessory PNGs have the item somewhere on a big transparent canvas, so their copy is
+// just the drawn part. The art itself is never changed.
+// Icon art resolution (CSS px, drawn at 2x). Its on-screen size comes from shop.css: icons fill
+// the art area of their box, so they always fit inside it.
+const ICON_CSS = 64;
+const ICON_BITMAP = 256; // longest side of the small copies (2x the biggest icon, with room)
+const accessoryCrops = new Map(); // file → Promise<ImageBitmap | null>
+const spriteFrames = new Map(); // set → Promise<ImageBitmap | null>
 
 function loadAccessoryCrop(file) {
   if (!accessoryCrops.has(file)) {
-    accessoryCrops.set(file, new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => {
-        const c = document.createElement('canvas');
-        c.width = MEASURE;
-        c.height = MEASURE;
-        const g = c.getContext('2d', { willReadFrequently: true });
-        g.drawImage(img, 0, 0, MEASURE, MEASURE);
-        const { data } = g.getImageData(0, 0, MEASURE, MEASURE);
-        let minX = MEASURE, minY = MEASURE, maxX = -1, maxY = -1;
-        for (let y = 0; y < MEASURE; y++) {
-          for (let x = 0; x < MEASURE; x++) {
-            if (data[(y * MEASURE + x) * 4 + 3] > 8) {
-              if (x < minX) minX = x;
-              if (x > maxX) maxX = x;
-              if (y < minY) minY = y;
-              if (y > maxY) maxY = y;
-            }
-          }
-        }
-        if (maxX < 0) { resolve(null); return; }
-        const k = img.naturalWidth / MEASURE;
-        resolve({ img, sx: minX * k, sy: minY * k, sw: (maxX - minX + 1) * k, sh: (maxY - minY + 1) * k });
-      };
-      img.onerror = () => resolve(null);
-      img.src = `${ASSETS}/accessories/${file}.png`;
-    }));
+    accessoryCrops.set(file, loadSmallCropped(`${SMALL}/accessories/${file}.png`, ICON_BITMAP)
+      .then((b) => b || loadSmallCropped(`${ASSETS}/accessories/${file}.png`, ICON_BITMAP)));
   }
   return accessoryCrops.get(file);
 }
 
-function accessoryIcon(item) {
+function loadSpriteFrame(set) {
+  if (!spriteFrames.has(set)) {
+    spriteFrames.set(set, loadSmall(`${SMALL}/sprite/${set}/idle-1.png`, ICON_BITMAP)
+      .then((b) => b || loadSmall(`${ASSETS}/sprite/${set}/idle-1.png`, ICON_BITMAP)));
+  }
+  return spriteFrames.get(set);
+}
+
+// A size×size icon canvas showing `bitmapPromise`'s picture, fitted and centered.
+function bitmapIcon(bitmapPromise, size) {
   const c = document.createElement('canvas');
   c.className = 'item-icon';
-  c.width = ICON_CSS * 2; // 2x for sharpness
-  c.height = ICON_CSS * 2;
-  const def = accessoryDef(item.value);
-  if (!def) {
-    c.style.visibility = 'hidden'; // "None", or no art yet: no icon (never a stand-in)
-    return c;
-  }
-  loadAccessoryCrop(def.file).then((crop) => {
-    if (!crop) { c.style.visibility = 'hidden'; return; }
+  c.width = size * 2; // 2x for sharpness
+  c.height = size * 2;
+  bitmapPromise.then((bmp) => {
+    if (!bmp) { c.style.visibility = 'hidden'; return; } // no art: no icon (never a stand-in)
     const g = c.getContext('2d');
     g.imageSmoothingQuality = 'high';
-    const fit = Math.min(c.width / crop.sw, c.height / crop.sh);
-    const w = crop.sw * fit;
-    const h = crop.sh * fit;
-    g.drawImage(crop.img, crop.sx, crop.sy, crop.sw, crop.sh, (c.width - w) / 2, (c.height - h) / 2, w, h);
+    const fit = Math.min(c.width / bmp.width, c.height / bmp.height);
+    const w = bmp.width * fit;
+    const h = bmp.height * fit;
+    g.drawImage(bmp, (c.width - w) / 2, (c.height - h) / 2, w, h);
   });
   return c;
 }
 
-// Row icon.
-//   color:     a ★ text glyph in that color, as in the team's buy.png mockup (the team chose
-//              this over waiting for per-color icon art).
-//   accessory: its hand-drawn PNG, cropped to the drawn part (see above).
+// An accessory's art (by its `value`), cropped to the drawn part and fitted into a size×size icon.
+function accessoryIcon(value, size = ICON_CSS) {
+  const def = accessoryDef(value);
+  if (!def) {
+    const c = document.createElement('canvas');
+    c.className = 'item-icon';
+    c.style.visibility = 'hidden'; // "None", or no art yet: no icon (never a stand-in)
+    return c;
+  }
+  return bitmapIcon(loadAccessoryCrop(def.file), size);
+}
+
+// A skin's standing frame (assets/sprite/<set>/idle-1.png, the team's art) as an icon.
+function spriteIcon(set, size = ICON_CSS) {
+  return bitmapIcon(loadSpriteFrame(set), size);
+}
+
+// The skin folder a color item uses (same rule as pet.js: its `set`, else the id minus "color-").
+const colorSet = (item) => item.set || item.id.replace(/^color-/, '');
+
+// Item box icon: a color shows its skin's idle frame; an accessory shows its own art.
 function itemIcon(item) {
-  if (item.slot === 'color') {
-    const star = document.createElement('span');
-    star.className = 'item-icon color-star';
-    star.textContent = '★';
-    star.style.color = item.value;
-    star.setAttribute('aria-hidden', 'true');
-    return star;
-  }
-  return accessoryIcon(item);
+  return item.slot === 'color' ? spriteIcon(colorSet(item)) : accessoryIcon(item.value);
 }
 
-function itemRow(item) {
-  const row = document.createElement('button');
-  row.className = `item${item.id === selectedId ? ' selected' : ''}`;
-  row.title = isEquipped(item) ? 'Wearing' : isOwned(item) ? 'Owned' : `${item.price} starbits`;
-
-  const name = document.createElement('span');
-  name.className = 'item-name';
-  name.textContent = item.name;
-  row.append(itemIcon(item), name);
-
-  if (!isOwned(item)) {
-    const price = document.createElement('span');
-    price.className = 'price';
-    price.append(starbitIcon(), document.createTextNode(String(item.price)));
-    row.append(price);
+// ---- Category boxes (the first page) ----
+const CATEGORY_ICON = 64;
+function categoryBox(section) {
+  const box = document.createElement('button');
+  box.className = 'category-box';
+  box.title = section.title; // icon only: the name is the tooltip (and the next page's heading)
+  box.setAttribute('aria-label', section.title);
+  const { sprite, accessory } = section.icon || {};
+  if (sprite) box.append(spriteIcon(sprite, CATEGORY_ICON));
+  else if (accessory && accessoryDef(accessory)) box.append(accessoryIcon(accessory, CATEGORY_ICON));
+  else {
+    // No icon art for this category yet (trails are drawn by code, so they have no PNG): show
+    // its name in the box until the team draws one. Never a drawn stand-in.
+    const label = document.createElement('span');
+    label.className = 'category-label';
+    label.textContent = section.title;
+    box.append(label);
   }
-
-  row.onclick = () => select(item);
-  return row;
-}
-
-function sectionEl({ key, title, match }) {
-  const open = openSlots.has(key);
-  const section = document.createElement('div');
-  section.className = `section${open ? '' : ' closed'}`;
-
-  const toggle = document.createElement('button');
-  toggle.className = 'section-toggle';
-  toggle.setAttribute('aria-expanded', String(open));
-  const label = document.createElement('span');
-  label.className = 'label';
-  label.textContent = title;
-  const arrow = document.createElement('span');
-  arrow.className = 'arrow';
-  arrow.textContent = open ? '▲' : '▼';
-  toggle.append(label, arrow);
-  toggle.onclick = () => {
-    if (openSlots.has(key)) openSlots.delete(key);
-    else openSlots.add(key);
+  box.onclick = () => {
+    openCategory = section.key;
+    $('lists').scrollTop = 0;
     renderLists();
   };
+  return box;
+}
 
-  const items = document.createElement('div');
-  items.className = 'items';
-  const list = catalog.filter(match);
-  list.forEach((item) => items.appendChild(itemRow(item)));
+// ---- A category's page: Back, its name, then a box per item ----
+function itemBox(item) {
+  const hasArt = item.slot === 'color' || !!accessoryDef(item.value);
+  const box = document.createElement('button');
+  // Box colour says where you stand (shop.css): white = not owned yet, yellow = owned,
+  // green = wearing. No price on the box: it shows under Buy when you pick it.
+  // No art (trails): a wide box with the name (shop.css .item.wide).
+  const status = isEquipped(item) ? ' wearing' : isOwned(item) ? '' : ' locked';
+  box.className = `item${hasArt ? '' : ' wide'}${item.id === selectedId ? ' selected' : ''}${status}`;
+  // No name on the box, just its art: the name is in the tooltip (and Starby says it when picked).
+  box.title = `${item.name}: ${isEquipped(item) ? 'wearing' : isOwned(item) ? 'owned' : `${item.price} starbits`}`;
+  box.setAttribute('aria-label', item.name);
+
+  if (hasArt) {
+    box.append(itemIcon(item));
+  } else {
+    // No art for this item (trails are drawn by code): show its name instead of an empty box.
+    const name = document.createElement('span');
+    name.className = 'item-name';
+    name.textContent = item.name;
+    box.append(name);
+  }
+
+  box.onclick = () => select(item);
+  // Each box sits in a cell; the selected one is drawn a little bigger (shop.css .item-cell.selected).
+  const cell = document.createElement('div');
+  cell.className = `item-cell${hasArt ? '' : ' wide'}${item.id === selectedId ? ' selected' : ''}`;
+  cell.append(box);
+  return cell;
+}
+
+function categoryPage(section) {
+  const header = document.createElement('div');
+  header.className = 'category-header';
+  const back = document.createElement('button');
+  back.className = 'back-button';
+  back.textContent = 'Back';
+  back.onclick = () => {
+    // Back: nothing selected (nothing under Starby) and any try-on comes off, so he shows what
+    // he really has equipped.
+    openCategory = null;
+    selectedId = null;
+    updateTryOn();
+    $('lists').scrollTop = 0;
+    render();
+  };
+  const title = document.createElement('h2');
+  title.className = 'category-title';
+  title.textContent = section.title;
+  header.append(back, title);
+
+  const grid = document.createElement('div');
+  const list = catalog.filter(section.match);
+  // A category whose items have no art (trails) lists them one per row instead of two per row.
+  const noArt = list.length && list.every((i) => i.slot !== 'color' && !accessoryDef(i.value));
+  grid.className = `item-grid${noArt ? ' rows' : ''}`;
+  list.forEach((item) => grid.appendChild(itemBox(item)));
   if (!list.length) {
     const empty = document.createElement('p');
     empty.className = 'empty';
     empty.textContent = 'Nothing here yet!';
-    items.appendChild(empty);
+    grid.appendChild(empty);
   }
-
-  section.append(toggle, items);
-  return section;
+  return [header, grid];
 }
 
 // ---- Rendering ----
 function renderLists() {
   const lists = $('lists');
-  const scroll = lists.scrollTop; // keep the scroll position across re-renders
-  lists.replaceChildren(...SECTIONS.map(sectionEl));
+  const scroll = lists.scrollTop; // keep the scroll position across re-renders (buying, equipping)
+  const section = SECTIONS.find((s) => s.key === openCategory);
+  if (section) {
+    lists.replaceChildren(...categoryPage(section));
+  } else {
+    const grid = document.createElement('div');
+    grid.className = 'category-grid';
+    grid.append(...SECTIONS.map(categoryBox));
+    lists.replaceChildren(grid);
+  }
   lists.scrollTop = scroll;
   fitNames();
 }
@@ -306,16 +351,26 @@ function renderLists() {
 // (.break) rather than hide any of it.
 // Sizes follow Settings → UI → Font size (--font-scale, set by ../shared/menuZoom.js), and
 // everything is re-fitted when it changes.
-const NAME_PX = 18; // the CSS size (× font scale)
-const NAME_MIN_PX = 9; // smallest it shrinks to (× font scale)
+const NAME_PX = 13; // fallback start size (× font scale); the CSS size is used when there is one
+const NAME_MIN_PX = 7; // smallest it shrinks to (× font scale)
 function fitNames() {
   const fs = Number(getComputedStyle(document.documentElement).getPropertyValue('--font-scale')) || 1;
   for (const name of document.querySelectorAll('.item-name')) {
     name.classList.remove('break');
     name.style.fontSize = ''; // start from the CSS size
-    let px = NAME_PX * fs;
-    // A word wider than the box makes the content overflow sideways (wrapping never splits words).
-    while (name.scrollWidth > name.clientWidth && px > NAME_MIN_PX * fs) {
+    let px = parseFloat(getComputedStyle(name).fontSize) || NAME_PX * fs;
+    // Fits = no word wider than the box (wrapping never splits words), and the whole name stays in
+    // the art row: inside the box's drawn border, above the price row.
+    const box = name.closest('.item');
+    const fits = () => {
+      if (name.scrollWidth > name.clientWidth) return false;
+      if (!box || box.classList.contains('wide')) return true; // wide boxes grow taller with the name
+      const r = name.getBoundingClientRect();
+      const b = box.getBoundingClientRect();
+      const priceTop = box.querySelector('.price')?.getBoundingClientRect().top ?? b.bottom;
+      return r.top >= b.top + b.height * 0.1 && r.bottom <= priceTop;
+    };
+    while (!fits() && px > NAME_MIN_PX * fs) {
       px -= 0.5;
       name.style.fontSize = `${px}px`;
     }
@@ -327,8 +382,21 @@ window.addEventListener('fontscale', fitNames);
 function renderAction() {
   const btn = $('action');
   const item = selectedItem();
+  // Name, then its price when not owned yet: "Boots ✦25" (the ✦ is the starbit art).
+  const nameEl = $('selected-name');
+  if (!item) nameEl.replaceChildren();
+  else if (isOwned(item)) nameEl.replaceChildren(document.createTextNode(item.name));
+  else {
+    const cost = document.createElement('span');
+    cost.className = 'name-price price';
+    cost.append(starbitIcon(), document.createTextNode(String(item.price)));
+    nameEl.replaceChildren(document.createTextNode(`${item.name} `), cost);
+  }
   btn.className = 'action-button';
   btn.disabled = false;
+  // Nothing selected (a freshly opened shop): no name and no button under Starby. Hidden, not
+  // removed, so the layout (and where Starby stands) doesn't move when something is picked.
+  btn.style.visibility = item ? '' : 'hidden';
   if (!item) {
     btn.textContent = 'Buy';
     btn.classList.add('done');
@@ -343,10 +411,13 @@ function renderAction() {
   } else if (isOwned(item)) {
     btn.textContent = 'Equip';
     btn.classList.add('equip'); // white button art
+  } else if (missing(item) > 0) {
+    // Not enough starbits: "Not Enough" + the starbit icon, white art, still clickable (Starby explains).
+    btn.replaceChildren(document.createTextNode('Not Enough'), starbitIcon());
+    btn.classList.add('grey');
   } else {
     btn.textContent = 'Buy';
-    // Enough starbits: green button art. Not enough: white art, still clickable (Starby explains).
-    btn.classList.add(missing(item) > 0 ? 'grey' : 'buy');
+    btn.classList.add('buy'); // enough starbits: green button art
   }
 }
 
@@ -433,16 +504,62 @@ async function boot() {
 
   catalog = await api.getCatalog();
   state = await api.getState();
-  // Start on what he's wearing.
-  selectedId = state.equipped.color || catalog[0]?.id || null;
+  // Start with nothing selected: nothing shows under Starby until you pick an item.
+  selectedId = null;
   api.previewAccessory?.(null); // fresh shop: no try-on left over
   api.previewColor?.(null);
   api.onStateChanged((s) => { state = s; render(); });
   render();
 
+  // Show the whole shop at once, after every picture is ready (see loadEverything), then send
+  // Starby into the display box.
+  await loadEverything();
+  document.documentElement.classList.remove('loading');
   requestAnimationFrame(reportDisplayBox);
-  document.fonts?.ready.then(reportDisplayBox);
   window.addEventListener('resize', reportDisplayBox);
+}
+
+// ---- Loading everything before showing anything ----
+// The page starts hidden (<html class="loading">, shop.css) so pictures don't pop in one at a
+// time. This waits for: every image the CSS uses (frame, space, button/box art, hover states),
+// every item and category icon (skin frames, and the accessory crops, cached so the icons draw
+// at once), the starbit icon and the fonts. Never waits longer than LOAD_TIMEOUT_MS.
+const LOAD_TIMEOUT_MS = 6000;
+
+function cssImageUrls() {
+  const urls = new Set();
+  for (const sheet of document.styleSheets) {
+    let rules;
+    try { rules = sheet.cssRules; } catch { continue; }
+    const base = sheet.href || location.href;
+    for (const rule of rules) {
+      for (const m of rule.cssText.matchAll(/url\(["']?([^"')]+\.png)["']?\)/g)) {
+        urls.add(new URL(m[1], base).href);
+      }
+    }
+  }
+  return [...urls];
+}
+
+function loadEverything() {
+  const jobs = cssImageUrls().map(preloadFull);
+  jobs.push(preloadFull(`${SMALL}/starbits/cluster.png`));
+  for (const item of catalog) {
+    if (item.slot === 'color') jobs.push(loadSpriteFrame(colorSet(item)));
+    else {
+      const def = accessoryDef(item.value);
+      if (def) jobs.push(loadAccessoryCrop(def.file));
+    }
+  }
+  for (const section of SECTIONS) {
+    if (section.icon?.sprite) jobs.push(loadSpriteFrame(section.icon.sprite));
+    const def = section.icon?.accessory && accessoryDef(section.icon.accessory);
+    if (def) jobs.push(loadAccessoryCrop(def.file));
+  }
+  jobs.push(spaceReady);
+  if (document.fonts) jobs.push(document.fonts.ready);
+  const timeout = new Promise((resolve) => setTimeout(resolve, LOAD_TIMEOUT_MS));
+  return Promise.race([Promise.all(jobs), timeout]);
 }
 
 boot();

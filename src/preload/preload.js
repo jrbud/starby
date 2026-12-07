@@ -40,6 +40,9 @@ contextBridge.exposeInMainWorld('sprite', {
   previewAccessory: (value) => ipcRenderer.send('shop:preview', value),
   // Try-on for colors/skins: show this color item id on Starby while browsing (null = equipped).
   previewColor: (id) => ipcRenderer.send('shop:preview-color', id),
+  // Where the mouse is on its monitor, { x, y } from -1 to 1 (0 = middle), while the shop is open:
+  // moves the space behind the shop art (shop/spaceParallax.js). Read-only (screen cursor position).
+  onShopCursor: (cb) => subscribe('shop:cursor', cb),
 
   // Study timer window ("Start a timer" in the focus menu): open it, and its own title-bar icons.
   openTimer: () => ipcRenderer.send('timer:open'),

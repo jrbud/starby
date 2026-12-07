@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html class="loading">
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
@@ -9,53 +9,46 @@
     <!-- Zooms the page to the window for the UI size setting (before the page's own scripts). -->
     <script src="../shared/menuZoom.js"></script>
     <!-- Button art used on hover / in other states, loaded up front so swapping never flickers. -->
-    <link rel="preload" as="image" href="../../../assets/menuIcons/button-tan-hover.png" />
-    <link rel="preload" as="image" href="../../../assets/menuIcons/button-green-idle.png" />
-    <link rel="preload" as="image" href="../../../assets/menuIcons/button-green-hover.png" />
-    <link rel="preload" as="image" href="../../../assets/menuIcons/button-white-dark.png" />
+    <link rel="preload" as="image" href="../../../assets/shop-small/menuIcons/button-tan-hover.png" />
+    <link rel="preload" as="image" href="../../../assets/shop-small/menuIcons/button-green-idle.png" />
+    <link rel="preload" as="image" href="../../../assets/shop-small/menuIcons/button-green-hover.png" />
+    <link rel="preload" as="image" href="../../../assets/shop-small/menuIcons/button-white-dark.png" />
+    <link rel="preload" as="image" href="../../../assets/shop-small/menuIcons/yellow-square-hover.png" />
+    <link rel="preload" as="image" href="../../../assets/shop-small/menuIcons/unchecked-box-idle.png" />
+    <link rel="preload" as="image" href="../../../assets/shop-small/menuIcons/unchecked-box-hover.png" />
   </head>
   <body class="menu-window">
-    <!-- The background art (assets/backgrounds/shop.png) has "SHOP" written on it. -->
-    <h1 class="sr-only">Shop</h1>
+    <!-- Window title, in the title band in line with the close X (shop.css .shop-title). -->
+    <h1 class="shop-title">SHOP</h1>
+    <!-- Space seen through the window in the middle of shop.png: newbackground.png, shifted with the
+       mouse (spaceParallax.js), under the frame art (.frame-art), so the shop looks 3D. -->
+    <div class="space" aria-hidden="true"><div id="space-image" class="space-image"></div></div>
+    <div class="frame-art" aria-hidden="true"></div>
     <div class="menu-drag"></div>
-    <!-- The section titles' dark outline around the WORD and its underline (shop.css
-         .section-toggle .label; the ▲/▼ arrow has its own triangle-shaped outline there): grows a
-         smooth halo out of their shape and puts the text back on top. Blur the shape, then cut the blur off sharply (the steep slope) a few px out: that
-         edge follows every curve, unlike stacked text-shadows, which looked jagged. Thicker outline:
-         raise stdDeviation (much past ~3.5 the insides of letters start filling in). -->
-    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
-      <filter id="title-outline" x="-15%" y="-35%" width="130%" height="170%" color-interpolation-filters="sRGB">
-        <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="blur" />
-        <feComponentTransfer in="blur" result="grown">
-          <feFuncA type="linear" slope="30" intercept="-2" />
-        </feComponentTransfer>
-        <feFlood flood-color="#2b2236" />
-        <feComposite in2="grown" operator="in" result="halo" />
-        <feMerge>
-          <feMergeNode in="halo" />
-          <feMergeNode in="SourceGraphic" />
-        </feMerge>
-      </filter>
-    </svg>
+    <!-- Your starbits, in the title band next to the close button (shop.css .wallet). -->
+    <div class="wallet" title="Your starbits">
+      <img class="starbit-icon" src="../../../assets/shop-small/starbits/cluster.png" alt="" />
+      <span id="balance">0</span>
+    </div>
     <button id="close" class="close-button" title="Close" aria-label="Close shop">
-      <img class="idle" src="../../../assets/menuIcons/x-idle.png" alt="" draggable="false" />
-      <img class="hover" src="../../../assets/menuIcons/x-hover.png" alt="" draggable="false" />
+      <img class="idle" src="../../../assets/shop-small/menuIcons/x-idle.png" alt="" draggable="false" />
+      <img class="hover" src="../../../assets/shop-small/menuIcons/x-hover.png" alt="" draggable="false" />
     </button>
 
     <main class="panel menu-panel">
       <section class="left">
-        <div class="wallet" title="Your starbits">
-          <img class="starbit-icon" src="../../../assets/starbits/cluster.png" alt="" />
-          <span id="balance">0</span>
-        </div>
         <!-- Starby runs in here and stands still while the shop is open (events/shop.js). -->
         <div id="display" class="display-box"></div>
+        <!-- The selected item's name, above Buy / Equip (shop.js renderAction). -->
+        <p id="selected-name" class="selected-name" aria-live="polite"></p>
         <button id="action" class="action-button">Buy</button>
+        <!-- The selected item's price, under the button (shop.js renderAction). -->
       </section>
 
       <section id="lists" class="right"></section>
     </main>
 
     <script type="module" src="shop.js"></script>
+    <script type="module" src="spaceParallax.js"></script>
   </body>
 </html>

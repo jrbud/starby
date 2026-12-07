@@ -16,7 +16,7 @@
 //     fires continuously while dragging on Windows, so the star follows the box live.
 //   - Coordinates: BrowserWindow bounds and the pet page's CSS px are both DIPs, so at 125% /
 //     150% scaling no extra conversion is needed.
-const { BrowserWindow } = require('electron');
+const { BrowserWindow, screen } = require('electron');
 const path = require('path');
 const { getPetWindow, reassertOnTop } = require('./petWindow');
 const { bringToFront } = require('./bringToFront');
@@ -118,6 +118,37 @@ function raiseShop() {
   keepPetAbove();
 }
 
+// SPACE PARALLAX: the space behind the shop art drifts with the mouse anywhere on the monitor
+// (renderer/shop/spaceParallax.js). The page only gets mousemove while the cursor is over it, so
+// this polls the screen cursor (read-only) ~30×/s while the shop is open and on screen, and sends
+// where it is on its monitor as -1..1 on 'shop:cursor', only when it changed.
+const CURSOR_POLL_MS = 33;
+let cursorTimer = null;
+let lastCursor = '';
+
+function sendCursor() {
+  if (!shopWindow || shopWindow.isDestroyed()) return stopCursorPoll();
+  if (shopWindow.isMinimized() || !shopWindow.isVisible()) return;
+  const p = screen.getCursorScreenPoint();
+  const b = screen.getDisplayNearestPoint(p).bounds;
+  const x = Math.max(-1, Math.min(1, ((p.x - b.x) / b.width) * 2 - 1));
+  const y = Math.max(-1, Math.min(1, ((p.y - b.y) / b.height) * 2 - 1));
+  const key = `${x.toFixed(3)},${y.toFixed(3)}`;
+  if (key === lastCursor) return;
+  lastCursor = key;
+  shopWindow.webContents.send('shop:cursor', { x, y });
+}
+
+function startCursorPoll() {
+  if (!cursorTimer) cursorTimer = setInterval(sendCursor, CURSOR_POLL_MS);
+}
+
+function stopCursorPoll() {
+  clearInterval(cursorTimer);
+  cursorTimer = null;
+  lastCursor = '';
+}
+
 // Shop is back on screen: park him again and put the try-on back on.
 function returnPet() {
   keepPetAbove();
@@ -159,6 +190,7 @@ function openShopWindow() {
   trackMenuWindow(shopWindow); // resizes live with the UI size slider
   shopWindow.once('ready-to-show', raiseShop);
   shopWindow.loadFile(path.join(__dirname, '..', '..', 'renderer', 'shop', 'index.html'));
+  shopWindow.webContents.on('did-finish-load', () => { lastCursor = ''; startCursorPoll(); });
   shopWindow.on('focus', keepPetAbove); // clicking the shop raises it: keep Starby above it
   shopWindow.on('move', parkPet);
   shopWindow.on('restore', returnPet);
@@ -166,6 +198,7 @@ function openShopWindow() {
   shopWindow.on('minimize', releasePet);
   shopWindow.on('hide', releasePet);
   shopWindow.on('closed', () => {
+    stopCursorPoll();
     shopWindow = null;
     displayRect = null;
     preview = null;
