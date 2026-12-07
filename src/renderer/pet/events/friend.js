@@ -50,7 +50,7 @@ const ROLES = ['best friend', 'cousin', 'space buddy', 'old classmate', 'neighbo
 const NAMES = ['Twinkle', 'Comet', 'Nova', 'Orbit', 'Pip', 'Sparky', 'Luna', 'Glimmer', 'Astro', 'Dot', 'Blink', 'Cosmo'];
 const PLACES = ['the Milky Way', 'Andromeda', 'the Moon', "Saturn's rings", 'the Big Dipper', 'Pluto', 'a faraway nebula', 'the North Star'];
 const JOBS = ['professional stargazer', 'comet tour guide', 'moon baker', 'asteroid miner', 'space DJ', 'meteor shower forecaster', 'constellation designer', 'black hole lifeguard'];
-const COLOR_SETS = ['sunny', 'bubblegum', 'sky']; // assets/sprite/<set>/ (the friend gets one Starby isn't wearing)
+const COLOR_SETS = ['sunny', 'nebula', 'sky', 'moon', 'mars', 'alien']; // assets/sprite/<set>/ (the friend gets one Starby isn't wearing)
 
 // ---- Tuning ----
 const VISIT_GAP = [20 * 60, 40 * 60]; // seconds between visits (own timer)

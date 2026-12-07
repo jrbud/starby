@@ -28,16 +28,19 @@
 // Second batch: 45–60 small things (swirl pop, rose, boba, beret, glasses, paper hat, heels),
 // 70–80 (antennae, flower crown, dance shoes, zap gun), 100 angel wings. Buddies 100–120 like
 // the UFO (pet comet 100, starling 110, paul 120).
-// Everything (colors 60 + accessories 2695) costs 2755 starbits, about 9 hours of play.
+// Everything (colors 195 + accessories 2695) costs 2890 starbits, about 9.5 hours of play.
 // For demos use the shop's demo shortcut (P4-3).
 
 const SHOP_ITEMS = [
   // Colors
   { id: 'color-sunny', slot: 'color', name: 'Sunny', price: 0, value: '#ffd84a' },
-  // set: hand-drawn skin in assets/sprite/bubblegum/ (the id stays color-pink so saves that
-  // already own it keep it).
-  { id: 'color-pink', slot: 'color', name: 'Bubblegum', price: 25, value: '#ff8fc7', set: 'bubblegum' },
+  // Nebula replaced the old Bubblegum skin: hand-drawn in assets/sprite/nebula/ (the id stays
+  // color-pink so saves that already own Bubblegum get Nebula).
+  { id: 'color-pink', slot: 'color', name: 'Nebula', price: 25, value: '#c962a6', set: 'nebula' },
   { id: 'color-sky', slot: 'color', name: 'Sky', price: 35, value: '#7fbfff' }, // assets/sprite/sky/
+  { id: 'color-moon', slot: 'color', name: 'Moon', price: 40, value: '#acacac' }, // assets/sprite/moon/
+  { id: 'color-mars', slot: 'color', name: 'Mars', price: 45, value: '#d85568' }, // assets/sprite/mars/
+  { id: 'color-alien', slot: 'color', name: 'Alien', price: 50, value: '#76d35f' }, // assets/sprite/alien/
   // Only colors with a hand-drawn skin are sold. (Mint, Peach, Aqua, Coral, Lilac and Moonbeam
   // were removed; stateSchema.js migrate() drops them from old saves and puts anyone wearing
   // one back in Sunny.)

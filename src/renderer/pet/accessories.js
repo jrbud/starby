@@ -44,6 +44,7 @@ const POSES = {
   'idle-2': { lhand: [72, 878], rhand: [1928, 890] }, // both arms up
   'talk-1': { rhand: [1928, 890] }, // waving with his left hand
   'talk-2': { rhand: [1928, 890] },
+  'talk-3': { rhand: [1928, 890] }, // same raised arm as talk-1/2
   'yawn-1': { rhand: null }, // his left hand covers his mouth
   'yawn-2': { rhand: null },
   'asleep-1': { head: [1004, 188, 0], lhand: [256, 1313], rhand: [1792, 1264], chest: [1004, 1190] },

@@ -21,6 +21,8 @@
 // Title art is 8138×4096; each frame is shrunk ONCE to the size it's shown at (like frames.js),
 // so we never keep ~130MB per full-size frame around. The files themselves are never changed.
 import { launch } from '../behaviors/drag.js';
+import { strikePose } from '../behaviors/mood.js';
+import { FACES } from '../frames.js';
 import { petBounds, rand } from '../behaviors/motion.js';
 import { lineBag } from '../behaviors/chatter.js';
 import { sfx } from '../../shared/sfx.js';
@@ -45,6 +47,7 @@ const LAUNCH_VX = [700, 1000];
 const LAUNCH_VY = [250, 450];
 const LAUNCH_SPIN = [4, 7];
 const LAND_TIMEOUT = 25; // seconds: greet anyway if he's still bouncing around by then
+const OPENSESAME_FOR = FACES.opensesame.files.length * FACES.opensesame.every; // play it once (1.52s)
 const SPAWN_QUIET = 1; // seconds after he's flung on screen before he may say anything (pet.quietUntil)
 const LAUNCH_SOUND_LEAD_MS = 200; // launch.mp3 starts this long before the title slams in
 const GREETING_MS = 2800;
@@ -173,6 +176,8 @@ function greet(ctx) {
     ctx.after(wait + 0.05, () => greet(ctx), 'intro greeting (after spawn quiet)');
     return;
   }
+  // Wakes up and waves (frames.js 'opensesame') as he says hello. Once through, then his normal face.
+  strikePose(ctx, 'opensesame', OPENSESAME_FOR);
   const firstTime = lastSeenBeforeThisRun == null && !hasSave;
   if (firstTime) {
     // A little introduction, one line after another.
