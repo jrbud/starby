@@ -22,6 +22,7 @@
     "files": [
       "src/**/*",
       "assets/**/*",
+      "!assets/poster/**",
       "package.json"
     ],
     "asar": true,
