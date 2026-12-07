@@ -342,6 +342,7 @@ function renderLists() {
   }
   lists.scrollTop = scroll;
   fitNames();
+  fitTitle();
 }
 
 // Item names are always shown in full: long ones ("Rainbow Ribbon") wrap between words onto more
@@ -378,6 +379,23 @@ function fitNames() {
   }
 }
 window.addEventListener('fontscale', fitNames);
+
+// The category page's title stays on ONE line (shop.css .category-title: no wrapping, so never
+// "Buddie / s"). If it's wider than the space beside Back (a long name at a big Font size), it's
+// made smaller, a step at a time, just until it fits, but not below TITLE_MIN of its normal size.
+const TITLE_MIN = 0.55;
+function fitTitle() {
+  const title = document.querySelector('.category-title');
+  if (!title) return;
+  title.style.fontSize = ''; // start from the CSS size (26px × Font size)
+  const full = parseFloat(getComputedStyle(title).fontSize);
+  let px = full;
+  while (title.scrollWidth > title.clientWidth + 0.5 && px > full * TITLE_MIN) {
+    px -= 0.5;
+    title.style.fontSize = `${px}px`;
+  }
+}
+window.addEventListener('fontscale', fitTitle);
 
 function renderAction() {
   const btn = $('action');
