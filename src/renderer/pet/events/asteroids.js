@@ -74,7 +74,15 @@ const LOST_FOR = 2.6;
 // Sizes, in star-sizes
 const SHIELD_R = 0.95; // shield distance from his center
 const SHIELD_LEN = 1.2; // shield length
-const SHIELD_THICK = 0.13; // shield thickness (the line art is stretched to this)
+const SHIELD_THICK = 0.13; // shield thickness (the light line; the line art is stretched to this)
+// The shield's look: a LIGHT line outlined in the dark line art. On top, a copy of the art tinted
+// SHIELD_LIGHT (the hand-drawn shape kept, as a mask over the colour, like the settings sliders).
+// Behind it, the dark original stamped in a ring around it (SHIELD_OUTLINE × the thickness out), so
+// the outline is the inner line's exact shape grown evenly on every side, not a stretched copy.
+const SHIELD_LIGHT = '#ffe8a3'; // the app's yellow
+const SHIELD_OUTLINE = 0.45;
+const OUTLINE_STAMPS = 24; // directions in the ring (more = rounder corners)
+let shieldLayer = null; // offscreen canvas the outlined shield is built in each frame
 const ROCK_SIZE = [0.45, 0.6]; // asteroid size (longest side)
 const STARBY_HIT = 0.3; // his hitbox radius
 
@@ -169,6 +177,19 @@ async function trimmed(src, maxSide) {
   return { bmp, aspect: sw / sh };
 }
 
+// The line art in one flat colour (keeps its hand-drawn shape: the art's pixels as a mask).
+function tinted(img, color) {
+  const c = document.createElement('canvas');
+  c.width = img.width;
+  c.height = img.height;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = color;
+  g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+
 function loadArt() {
   if (art.state !== 'idle') return;
   art.state = 'loading';
@@ -177,6 +198,7 @@ function loadArt() {
       art.rock = rock.bmp;
       art.rockAspect = rock.aspect;
       art.shield = shield.bmp;
+      art.shieldLight = tinted(shield.bmp, SHIELD_LIGHT);
       art.state = 'ready';
     })
     .catch((err) => {
@@ -389,7 +411,9 @@ function draw(ctx, a) {
     g.drawImage(art.rock, -w / 2, -h / 2, w, h);
   }
 
-  // The shield: the line art, tangent to the circle around him, on the cursor's side.
+  // The shield: tangent to the circle around him, on the cursor's side. A light line outlined in the
+  // dark line art (see SHIELD_LIGHT). Built in an offscreen layer at full strength, then drawn faded
+  // in one go, so overlapping outline stamps don't show darker while the shield fades.
   if (run.shieldK > 0.01) {
     const S = ctx.pet.size;
     const c = run.center;
@@ -401,9 +425,23 @@ function draw(ctx, a) {
     const along = run.shieldAng + Math.PI / 2;
     const cs = Math.cos(along) * dpr;
     const sn = Math.sin(along) * dpr;
+    const o = thick * SHIELD_OUTLINE; // outline width past each edge
+    const L = shieldLayer || (shieldLayer = document.createElement('canvas'));
+    const lw = Math.ceil((len + 2 * o) * dpr) + 2;
+    const lh = Math.ceil((thick + 2 * o) * dpr) + 2;
+    if (L.width !== lw || L.height !== lh) { L.width = lw; L.height = lh; } // resizing also clears it
+    const lg = L.getContext('2d');
+    lg.setTransform(1, 0, 0, 1, 0, 0);
+    lg.clearRect(0, 0, lw, lh);
+    lg.setTransform(dpr, 0, 0, dpr, lw / 2, lh / 2); // origin at the layer's center, in CSS px
+    for (let i = 0; i < OUTLINE_STAMPS; i++) {
+      const a = (i / OUTLINE_STAMPS) * Math.PI * 2;
+      lg.drawImage(art.shield, -len / 2 + Math.cos(a) * o, -thick / 2 + Math.sin(a) * o, len, thick);
+    }
+    lg.drawImage(art.shieldLight || art.shield, -len / 2, -thick / 2, len, thick);
     g.globalAlpha = run.shieldK;
     g.setTransform(cs, sn, -sn, cs, x * dpr, y * dpr);
-    g.drawImage(art.shield, -len / 2, -thick / 2, len, thick);
+    g.drawImage(L, -lw / 2 / dpr, -lh / 2 / dpr, lw / dpr, lh / dpr);
     g.globalAlpha = 1;
   }
   g.restore();
