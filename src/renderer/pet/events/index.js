@@ -72,6 +72,7 @@ import secret from './secret.js'; // "psst... wanna hear a secret?" (he leans ri
 import volleyball from './volleyball.js'; // keep a beach ball up with him on the taskbar
 import alienAttack from './alienAttack.js'; // rare (~every 4 h): dodge the aliens' bullets, stuck to the cursor
 import asteroids from './asteroids.js'; // rare sky event: your mouse is his shield against asteroids
+import runner from './runner.js'; // endless runner: click to jump over asteroids
 import { gamesMenu } from './games.js';
 import { eventEnabled } from './eventSettings.js';
 import { happenings } from './happenings.js';
@@ -98,7 +99,8 @@ import { dialogue, isDialogueOpen } from '../dialogue/dialogue.js';
 // black-hole = a sky event: a black hole pulls him in, keep him away from it (blackHole.js).
 // friend = its own category: another Starby visits (meet them or not), every 20–40 min (friend.js).
 // asteroids = a rare sky event: "ASTEROIDS INCOMING!!", block them with the cursor shield (asteroids.js).
-export const EVENTS = [intro, tag, pong, invite, starShower, shootingStar, hideSeek, catchGame, shop, dance, hush, constellation, copycat, starbySays, hoopShot, focus, memory, shuffle, maze, volleyball, blackHole, friend, secret, alienAttack, asteroids];
+// runner = a high-score game: he runs along the taskbar, click to jump over asteroids (runner.js).
+export const EVENTS = [intro, tag, pong, invite, starShower, shootingStar, hideSeek, catchGame, shop, dance, hush, constellation, copycat, starbySays, hoopShot, focus, memory, shuffle, maze, volleyball, blackHole, friend, secret, alienAttack, asteroids, runner];
 
 // Helpers: not events (they never start or take over), but they get the same init / watch /
 // watchFrame hooks. gamesMenu = the rest between games, requestGame and the games timer (games.js);

@@ -68,7 +68,8 @@ import { fillName } from '../userName.js';
 import { cancelJump } from '../behaviors/motion.js';
 
 // ---- Tuning ----
-export const MAX_OPTIONS = 6; // answers per node (tree.js keeps to this; extras are dropped)
+export const MAX_OPTIONS = 7; // answers per node (tree.js keeps to this; extras are dropped). 7 = 3 rows of
+// pairs + one centered under him (layout handles any count; raised from 6 for Action games' 6th game)
 // (Sizes were made 33% bigger at the team's request.)
 const GAP = 18; // px between Starby and the side boxes
 const ROW_GAP = 12; // px between rows of boxes

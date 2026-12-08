@@ -1,7 +1,7 @@
 // THE DIALOGUE TREE: what Starby says when you right-click him, and the answers you can pick.
 // Edit freely: this file is just data. ./dialogue.js shows it and runs the actions.
 //
-// RULE: at most 6 answers per node (MAX_OPTIONS in ./dialogue.js): they sit in a horseshoe around
+// RULE: at most 7 answers per node (MAX_OPTIONS in ./dialogue.js): they sit in a horseshoe around
 // him, 3 on each side. With an odd count, the last answer sits centered under him. Split bigger
 // lists into sub-nodes (see the games: Action / Chill).
 //
@@ -58,9 +58,9 @@ const focusing = (ctx) => ctx.activeEvent() === 'focus';
 // Lonely-sad (behaviors/mood.js: bored and sad instead of sleepy). Unlocks the "What's wrong?" talk.
 const lonely = (ctx) => ctx.pet.mood === 'sad' && ctx.pet.sadKind === 'lonely';
 
-// Games, split in two so no menu has more than 6 answers (each list + Back ≤ 6).
+// Games, split in two so no menu has more than 7 answers (each list + Back ≤ 7, dialogue.js MAX_OPTIONS).
 // A game added to GAMES (events/games.js) also needs adding to one of these lists.
-const ACTION_GAMES = ['tag', 'pong', 'catch', 'hoop-shot', 'volleyball'];
+const ACTION_GAMES = ['tag', 'pong', 'catch', 'hoop-shot', 'volleyball', 'runner'];
 const CHILL_GAMES = ['hide-seek', 'starby-says', 'constellation', 'memory', 'shuffle'];
 // Games switched off in Settings → Games are hidden (show), and so is a list with none left on.
 const gameOptions = (names) => names

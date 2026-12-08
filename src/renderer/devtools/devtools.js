@@ -34,6 +34,7 @@ const GAMES = [
   ['tag', 'Tag'], ['pong', 'Pong'], ['hide-seek', 'Hide & seek'], ['catch', 'Catch'],
   ['constellation', 'Star quiz'], ['starby-says', 'Starby says'], ['hoop-shot', 'Hoop shot'],
   ['memory', 'Memory'], ['shuffle', 'Asteroid shuffle'], ['volleyball', 'Volleyball'], ['maze', 'Maze'],
+  ['runner', 'Starby runner'],
 ];
 const MOODS = ['happy', 'playful', 'mad', 'sad', 'dizzy', 'yawning', 'sleepy'];
 
