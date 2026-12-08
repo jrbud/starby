@@ -53,7 +53,8 @@ const centerOf = (pet) => ({ x: pet.x + pet.size / 2, y: pet.y + pet.bob + pet.s
 // ---- Wall hit ----
 // { side, speed } for him; optionally { x, y, size }: the box that hit the wall if it's not him
 // (the visiting friend, events/friend.js).
-function wallHit(ctx, { side, speed, x, y, size }) {
+// `sound`: which clip plays (pong passes 'game-hit', so it follows the Games volume).
+function wallHit(ctx, { side, speed, x, y, size }, sound = 'explode') {
   const wall = WALLS[side];
   if (!wall) return;
   const { pet } = ctx;
@@ -77,7 +78,7 @@ function wallHit(ctx, { side, speed, x, y, size }) {
   const now = performance.now();
   if (now - lastExplode > EXPLODE_COOLDOWN) {
     lastExplode = now;
-    sfx.play('explode', { volume: 0.6 + 0.4 * k });
+    sfx.play(sound, { volume: 0.6 + 0.4 * k });
   }
 
   // 1. Crash lines, over his box (the art places them at his edge), in front of him.
@@ -178,7 +179,7 @@ export default {
       if (ctx.pet.hushed) return;
       // 'slam': events/focus.js slingshotting into the corner (same look, no starbit drops).
       if (e.type === 'impact' || e.type === 'slam') wallHit(ctx, e.data);
-      else if (e.type === 'pong-hit') wallHit(ctx, e.data); // { side: 'left' | 'right', speed }
+      else if (e.type === 'pong-hit') wallHit(ctx, e.data, 'game-hit'); // { side, speed }; Games volume
       else if (e.type === 'friend-impact') wallHit(ctx, e.data); // the friend's box { side, speed, x, y, size }
       else if (e.type === 'swat') swat(ctx);
       else if (e.type === 'mood' && e.data.to === 'happy' && /shaken awake|thrown awake/.test(e.data.reason || '')) {

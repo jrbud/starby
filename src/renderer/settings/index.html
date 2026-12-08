@@ -39,6 +39,12 @@
     <!-- The art's grey panel; everything below scrolls inside it. -->
     <main class="menu-panel settings-scroll">
       <div class="settings-content">
+    <!-- Search: filters the page to matching settings (search.js). -->
+    <div class="settings-search">
+      <input id="settings-search" type="search" placeholder="search settings..." aria-label="Search settings"
+             autocomplete="off" spellcheck="false" />
+      <p id="settings-search-empty" class="settings-search-empty" hidden>no settings match</p>
+    </div>
     <!-- Starby: his size on screen (settingsStore.starbySize; pet.js resizes him live) and how hard
          throws fly (flingPower). First section; starts collapsed like the others. -->
     <details class="group" data-key="starby">
@@ -114,7 +120,7 @@
     <!-- UI sizes, 75–150 % (settingsStore menuScale / chatScale / fontScale; settings.js saves them
          when you let go of the slider). Menu size: the shop/settings windows + the right-click menu's
          answer boxes. Chat size: speech + thought bubbles. Font size: text in bubbles and menus. -->
-    <details class="group" data-key="ui">
+    <details class="group" data-key="ui" data-keywords="zoom scale text bigger smaller window">
       <summary>
         <span class="group-title">UI</span>
       </summary>
@@ -163,7 +169,7 @@
          on; saved as settingsStore.sfxMuted, reversed). "All sounds" = master volume (sfxVolume);
          below it, one slider + on/off box per category, built by settings.js from SOUND_CATEGORIES
          in shared/sfx.js. Letting go of a slider plays a sample. -->
-    <details class="group" data-key="sounds">
+    <details class="group" data-key="sounds" data-keywords="volume audio sfx mute noise music">
       <summary>
         <span class="group-title">Sounds</span>
         <input id="sfx-on" type="checkbox" class="art-check header-toggle" aria-label="Sounds on" title="All sounds on/off" />
@@ -249,10 +255,32 @@
         <span class="switch-name">Game Prompts</span>
         <input id="game-invites" type="checkbox" class="art-check" />
       </label>
+      <!-- settingsStore.gameRest: off = no "i'm tired" break after a game (pet/events/games.js).
+           Separate from Starby → Emotions → Asleep. -->
+      <label class="switch-row">
+        <span class="switch-name">Rest Between Games</span>
+        <input id="game-rest" type="checkbox" class="art-check" />
+      </label>
     </section>
     <!-- One box per game (built by settings.js); the group's gap separates it from Game Prompts. -->
     <section class="setting switches">
       <div id="game-toggles"></div>
+    </section>
+      </div>
+    </details>
+
+    <!-- Events: things Starby does on his own, unprompted (copycat, alien invasion, block the
+         asteroids). The header box turns them all on/off (settingsStore.eventsEnabled); one box per
+         event (eventsOff = the ones switched OFF), built by settings.js. Applied in
+         pet/events/eventSettings.js. -->
+    <details class="group" data-key="events">
+      <summary>
+        <span class="group-title">Events</span>
+        <input id="events-on" type="checkbox" class="art-check header-toggle" aria-label="Events on" title="All events on/off" />
+      </summary>
+      <div class="group-body">
+    <section class="setting switches">
+      <div id="event-toggles"></div>
     </section>
       </div>
     </details>
@@ -299,5 +327,6 @@
     </main>
 
     <script type="module" src="settings.js"></script>
+    <script type="module" src="search.js"></script>
   </body>
 </html>

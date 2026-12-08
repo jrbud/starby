@@ -39,7 +39,12 @@ const DEFAULTS = {
   // Settings → Games (renderer/pet/events/games.js applies them):
   gamesEnabled: 1, // the section's own box: 0 = no games at all (the two below are kept for when it's back on)
   gameInvites: 1, // Starby starts games on his own: "wanna play?" invites + surprise hide and seek
+  gameRest: 1, // "Rest between games": 1 = after a game he's tired for a bit ("i'm tired"); 0 = plays again right away
   gamesOff: [], // games switched OFF (event names, e.g. 'pong'): gone from his menu, invites and the tray
+  // Settings → Events: things he does unprompted (copycat, alien invasion, block the asteroids).
+  // renderer/pet/events/eventSettings.js applies them.
+  eventsEnabled: 1, // the section's own box: 0 = none of them
+  eventsOff: [], // events switched OFF (event names, e.g. 'copycat')
   // Sound effects (assets/sounds/, played via renderer/shared/sfx.js):
   sfxVolume: 70, // master "All sounds", 0–150 % (100 = as recorded)
   sfxMuted: 0, // 1 = muted (keeps sfxVolume for when you unmute)
@@ -51,6 +56,8 @@ const DEFAULTS = {
   sfxStarbitsOn: 1,
   sfxActionVolume: 100, // throw, sling, explode
   sfxActionOn: 1,
+  sfxGamesVolume: 100, // game sounds: memory clicks, pong / volleyball hits, hoop shot sling
+  sfxGamesOn: 1,
   sfxTimerVolume: 100, // the study timer's alarm (renderer/timer/timer.js)
   sfxTimerOn: 1,
   // (startup + exit sounds have no category: just the master volume above)
@@ -72,6 +79,7 @@ const RANGES = {
   sfxVoiceVolume: [0, 200],
   sfxStarbitsVolume: [0, 200],
   sfxActionVolume: [0, 200],
+  sfxGamesVolume: [0, 200],
   sfxTimerVolume: [0, 200],
 };
 
@@ -159,7 +167,7 @@ function onChange(fn) {
 function reset() {
   // Restore default keeps your name: it's who you are, not a preference.
   const { userName, ...rest } = DEFAULTS;
-  return set({ ...rest, starbitColors: [...DEFAULTS.starbitColors], gamesOff: [], emotionsOff: [] });
+  return set({ ...rest, starbitColors: [...DEFAULTS.starbitColors], gamesOff: [], eventsOff: [], emotionsOff: [] });
 }
 
 module.exports = { get, set, reset, onChange, DEFAULTS };

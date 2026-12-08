@@ -5,7 +5,8 @@
   --panel: #ffffff;
   --ink: #2b2b3a;
   --muted: #77768a;
-  --accent: #6c5ce7;
+  --accent: #6a5ca3; /* all purple text, arrows, slider fill: the frame's purple (#5f5587), a little brighter */
+  --accent-dark: #433c63; /* hover on the section arrows (a darker --accent) */
   --line: #e2dff0;
 }
 
@@ -84,21 +85,30 @@ label,
   display: none;
 }
 
-/* Chevron: points right when collapsed, down when open. */
+/* Arrow: the team's triangle art (assets/menuIcons/clock/triangle-dark.png, drawn pointing UP,
+   31×35), turned to point right when collapsed and down when open. The PNG is used as a MASK:
+   its hand-drawn shape, filled with the section title's purple (--accent) so the two match;
+   darker on hover. The file itself is untouched. Sized with the font scale, like the title. */
 .group > summary::before {
   content: "";
   align-self: center;
-  width: 6px;
-  height: 6px;
-  border-right: 2px solid var(--accent);
-  border-bottom: 2px solid var(--accent);
-  transform: rotate(-45deg);
+  flex: none;
+  width: calc(10px * var(--font-scale, 1));
+  height: calc(10px * 35 / 31 * var(--font-scale, 1));
+  background-color: var(--accent);
+  -webkit-mask: url('../../../assets/menuIcons/clock/triangle-dark.png') center / 100% 100% no-repeat;
+  mask: url('../../../assets/menuIcons/clock/triangle-dark.png') center / 100% 100% no-repeat;
+  transform: rotate(90deg);
   transition: transform 150ms;
   margin-right: 2px;
 }
 
 .group[open] > summary::before {
-  transform: rotate(45deg);
+  transform: rotate(180deg);
+}
+
+.group > summary:hover::before {
+  background-color: var(--accent-dark);
 }
 
 .group-title {
@@ -213,6 +223,44 @@ details.group.section-off > summary:hover .group-title {
   font-weight: 600;
 }
 /* Starby → "Your name": label left, text box right, framed with the team's white square art. */
+/* SEARCH (search.js): the box at the top, same white hand-drawn box as the name field. */
+.settings-search input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 3px 8px;
+  border: 8px solid transparent;
+  border-image: url('../../../assets/menuIcons/white-square-idle.png') 95 fill / 8px stretch;
+  background: none;
+  font: inherit;
+  font-size: calc(18px * var(--font-scale, 1));
+  color: inherit;
+}
+.settings-search input::placeholder {
+  color: inherit;
+  opacity: 0.45;
+}
+.settings-search input:focus {
+  outline: none;
+}
+.settings-search input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+.settings-search-empty {
+  margin: 10px 0 0;
+  text-align: center;
+  opacity: 0.6;
+}
+/* Whatever doesn't match the search is hidden... */
+.search-hidden {
+  display: none !important;
+}
+/* ...and a section switched off by its header box still shows its matches while searching
+   (dimmed), so a setting can be found even when its section is off. */
+.settings-content.searching details.group.section-off > .group-body {
+  display: grid;
+  opacity: 0.55;
+}
+
 .name-setting {
   display: flex;
   align-items: center;
@@ -302,9 +350,13 @@ input.art-check:checked:focus-visible {
   object-fit: contain;
   pointer-events: none;
 }
-/* Starby → Emotions: tiles about 20% bigger than the starbit colors (60px columns instead of 50px). */
+/* Starby → Emotions: every tile on ONE row, stretched to fill it, at any UI or font size. One
+   equal column per tile (auto-flow), so adding an emotion later still fills the row; the tiles
+   keep the art's shape (aspect-ratio above), so they grow taller with the window. */
 #emotion-toggles {
-  grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
 }
 /* His sprite frames have room around the art, so they're drawn bigger in the tile. */
 .emotion-option img {
@@ -326,14 +378,40 @@ input.art-check:checked:focus-visible {
   font-weight: 700;
   color: var(--accent);
 }
-/* "Per game" heading with "W/L" at its right end (over the numbers). */
-.stats-subtitle.with-key {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
+/* Per game rows: two columns, "played N" and "won N" / "best N", lined up down the list. Each
+   number gets room for 3 digits (left-aligned, digits all the same width), and "won" / "best"
+   share one fixed-width slot, so every column starts and ends at the same x on every row. The
+   numbers never break across lines. If a row doesn't fit (big Font size, a long name like
+   Asteroid Shuffle), the numbers drop onto their own line under the name, still right-aligned,
+   so the columns stay lined up and the page never gets wider than the window. */
+.per-game .label-row {
+  flex-wrap: wrap;
+  column-gap: 0.6em; /* always a little space after the game's name */
 }
-.stats-key {
-  font-size: calc(15px * var(--font-scale, 1));
+.per-game .label-row output {
+  display: inline-flex;
+  gap: 0.5em;
+  margin-left: auto;
+  white-space: nowrap;
+  flex: none;
+}
+.per-game .pg-col {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3em;
+}
+.per-game .pg-word {
+  display: inline-block;
+  text-align: right;
+}
+.per-game .pg-col + .pg-col .pg-word {
+  width: 2.1em; /* fits "best" (and "won") */
+}
+.per-game .pg-num {
+  display: inline-block;
+  width: 3ch; /* 3 digits */
+  text-align: left;
+  font-variant-numeric: tabular-nums;
 }
 .stats-empty {
   margin: 0;
