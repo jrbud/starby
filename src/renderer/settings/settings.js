@@ -98,6 +98,46 @@ function showColors(colorsOn) {
   }
 }
 
+// ---- Starby → Emotions: one tile per emotion (checked = on), same tiles as the starbit colors.
+// Saved as the list switched OFF (settingsStore.emotionsOff), so an emotion added later starts on.
+// The pet blocks an off one (pet/behaviors/mood.js; asleep also covers drowsy/yawning, mad also
+// the poke warnings). Images: his yellow (Sunny) art for each emotion.
+const EMOTIONS = [
+  ['dizzy', 'Dizzy', 'dizzy-1'],
+  ['asleep', 'Asleep', 'asleep-1'],
+  ['sad', 'Sad', 'sad-1'],
+  ['mad', 'Mad', 'mad-1'],
+  ['cheer', 'Cheerleader', 'cheer-1'],
+];
+const emotionBoxes = new Map(); // emotion → checkbox
+const emotionGrid = document.getElementById('emotion-toggles');
+for (const [name, title, file] of EMOTIONS) {
+  const label = document.createElement('label');
+  label.className = 'color-option emotion-option';
+  label.title = title;
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.value = name;
+  box.className = 'sr-only';
+  box.checked = true;
+  box.setAttribute('aria-label', title);
+  const img = document.createElement('img');
+  img.src = `../../../assets/sprite/sunny/${file}.png`;
+  img.alt = '';
+  img.draggable = false;
+  label.append(box, img);
+  emotionGrid.append(label);
+  emotionBoxes.set(name, box);
+  box.addEventListener('change', () => {
+    const off = [...emotionBoxes].filter(([, b]) => !b.checked).map(([n]) => n);
+    api.setSettings({ emotionsOff: off });
+  });
+}
+function showEmotions(settings) {
+  const off = new Set(Array.isArray(settings?.emotionsOff) ? settings.emotionsOff : []);
+  for (const [name, box] of emotionBoxes) box.checked = !off.has(name);
+}
+
 // ---- Starbits → Size: slider + live preview ----
 const sizeSlider = document.getElementById('starbit-size');
 const sizeOut = document.getElementById('starbit-size-value');
@@ -347,6 +387,7 @@ function show(settings) {
   showStarbySize(settings.starbySize);
   showUiScales(settings);
   showGameToggles(settings);
+  showEmotions(settings);
   slider.value = settings.flingPower;
   valueOut.textContent = settings.flingPower;
   if (pendingColorSaves === 0) showColors(settings.starbitColors);
@@ -449,8 +490,10 @@ const STAT_GROUPS = [
 ];
 // Game names as players know them (events/games.js labels; that file isn't loaded in this window).
 const GAME_LABELS = {
-  tag: 'Tag', pong: 'Pong', 'hide-seek': 'Hide & Seek', catch: 'Catch', 'starby-says': 'Starby Says',
+  tag: 'Tag', pong: 'Pong', 'hide-seek': 'Hide & Seek', copycat: 'Copycat', catch: 'Catch', 'starby-says': 'Starby Says',
   'hoop-shot': 'Hoop Shot', shuffle: 'Asteroid Shuffle', memory: 'Memory', constellation: 'Star Quiz', volleyball: 'Volleyball',
+  // Events (not in the games menu), switched off the same way: pet/events/index.js won't start them.
+  'alien-attack': 'Alien Invasion', asteroids: 'Block The Asteroids',
 };
 const gameLabel = (name) => GAME_LABELS[name] || name.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
