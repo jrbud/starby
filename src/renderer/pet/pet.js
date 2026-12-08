@@ -374,7 +374,7 @@ function applyFreeze(dt) {
 // hidden, zoomed up close (secret.js places that bubble itself), frozen for a question (the dialogue
 // slides him itself), or games where his position is the game (pong: he's the ball; the maze's walls;
 // the hoop shot's flight; under an asteroid). There the bubble slides as before.
-const NO_ROOM_MODES = new Set(['drag', 'toss', 'sling', 'swallowed', 'pong', 'maze', 'hoop', 'shuffle', 'secret']);
+const NO_ROOM_MODES = new Set(['drag', 'toss', 'sling', 'swallowed', 'pong', 'maze', 'hoop', 'shuffle', 'secret', 'runner']);
 const ROOM_RATE = 14; // 1/s: how snappily he steps away from the edge...
 const ROOM_MIN_SPEED = 600; // ...but at least this fast (px/s), so walking toward the edge can't win
 function makeSpeechRoom(dt) {

@@ -1,4 +1,4 @@
-// SCORE CARD for the endless games (volleyball, pong, memory): your score this game + your best ever,
+// SCORE CARD for the endless games (volleyball, pong, memory, runner): your score this game + your best ever,
 // top middle of the screen. Same card art, font and yellow as the starbits count card
 // (.volley-score in ../pet.css). Your best comes from the lifetime stats (statsStore
 // games[name].best); a new one is saved at the end through the 'game-score' log entry, which

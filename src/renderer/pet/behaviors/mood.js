@@ -567,6 +567,7 @@ const STARBY_WINS = {
   'starby-says': ['lost'], // you fell for it / were too slow
   catch: ['out'], // you missed him too many times
   volleyball: ['missed'], // the ball landed on your side
+  runner: ['hit'], // an asteroid got him (he still laughs: it was fun)
 };
 
 let lastX = null;

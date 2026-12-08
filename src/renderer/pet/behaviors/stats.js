@@ -43,6 +43,7 @@ const PLAYER_LOSSES = {
   volleyball: ['missed', 'foul'], // (only you can miss: it never ends in a win, the starbits are the prize)
   shuffle: ['wrong', 'slow'],
   memory: ['wrong', 'slow'], // (endless: it always ends with a miss; the score is its high score)
+  runner: ['hit', 'quit'], // (endless: an asteroid always gets him in the end; the score is its high score)
   constellation: ['wrong', 'timeout'],
 };
 const matches = (list, result) =>

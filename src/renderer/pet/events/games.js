@@ -53,6 +53,7 @@ export const GAMES = [
   // (The maze, events/maze.js, was taken out for players: not in his menu, invites or the games timer.
   // It's still registered, so the Developer window can start it.)
   { name: 'shuffle', label: 'Asteroid Shuffle', ask: ['wanna play asteroid shuffle?', "i'll hide behind an asteroid, find me?", 'hey! can you follow me? asteroid shuffle!'] },
+  { name: 'runner', label: 'Starby Runner', ask: ['wanna play starby runner? i run, you jump!', 'runner? help me jump the asteroids!', 'hey! starby runner? click to make me jump!'] },
   { name: 'memory', label: 'Memory', ask: ['wanna play a memory game?', 'memory game? watch my starbits!', "let's chill with a memory game?"] },
   { name: 'constellation', label: 'Star Quiz', ask: ['wanna do a star quiz?', "quiz time? i'll draw you a constellation!", 'hey! guess my constellation?'] },
 ];

@@ -496,6 +496,7 @@ const STAT_GROUPS = [
 const GAME_LABELS = {
   tag: 'Tag', pong: 'Pong', 'hide-seek': 'Hide & Seek', catch: 'Catch', 'starby-says': 'Starby Says',
   'hoop-shot': 'Hoop Shot', shuffle: 'Asteroid Shuffle', memory: 'Memory', constellation: 'Star Quiz', volleyball: 'Volleyball',
+  runner: 'Starby Runner',
 };
 // Things he does on his own, unprompted (Settings → Events; pet/events/eventSettings.js).
 const EVENT_LABELS = {
@@ -635,7 +636,7 @@ window.addEventListener('fontscale', sizePerGameColumns); // (renderer/shared/me
 document.fonts?.ready.then(sizePerGameColumns);
 // Games you can't win, only score in (volleyball, pong: endless, only you can miss): their Per game
 // row shows the high score (statsStore games[name].best) instead of wins.
-const SCORE_GAMES = new Set(['volleyball', 'pong', 'memory']);
+const SCORE_GAMES = new Set(['volleyball', 'pong', 'memory', 'runner']);
 api.getStats?.().then(showStats);
 api.onStatsChanged?.(showStats);
 
