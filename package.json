@@ -46,7 +46,7 @@
       "executableName": "starby"
     },
     "nsis": {
-      "artifactName": "starby.exe",
+      "artifactName": "Starby-Setup.exe",
       "oneClick": true,
       "perMachine": false,
       "runAfterFinish": true,

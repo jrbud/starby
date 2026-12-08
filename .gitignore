@@ -7,6 +7,7 @@ Thumbs.db
 
 # large built binary (>100MB GitHub limit)
 website/starby.exe
+website/Starby-Setup.exe
 
 # poster art: kept locally, not in the repo or the exe
 assets/poster/
