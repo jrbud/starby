@@ -29,6 +29,7 @@ import { flingTuning, DEFAULT_FLING_POWER } from '../../shared/flingTuning.js';
 import { rulesFor } from './moods.js';
 import { sfx } from '../../shared/sfx.js';
 import { isDialogueOpen } from '../dialogue/dialogue.js';
+import { emotionOn } from './mood.js';
 
 // A release at least this fast (px/s, after Fling power) plays a throw sound; slower is just
 // putting him down after a drag.
@@ -483,7 +484,9 @@ export default {
 
     if (landedPending) {
       landedPending = false;
-      if (turns >= DIZZY_TURNS * TAU && !pet.gameFocus) { // (pet.gameFocus: a game asked for the spin, e.g. Starby Says)
+      // (pet.gameFocus: a game asked for the spin, e.g. Starby Says.) Dizzy switched off in Settings →
+      // Emotions: no dizzy line, no wobble, and no 'dizzy' entry for mood.js either.
+      if (turns >= DIZZY_TURNS * TAU && !pet.gameFocus && emotionOn('dizzy')) {
         dizzyUntil = ctx.clock.seconds + DIZZY_SECONDS;
         ctx.say(pick(DIZZY_LINES), 2500);
         ctx.log('dizzy', { turns: Math.round(turns / TAU) });

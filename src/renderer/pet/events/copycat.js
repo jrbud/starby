@@ -14,7 +14,7 @@
 //             fast, standing still).
 //   tricks    dizzy   lead him round in circles: after DIZZY_TURNS loops (not too slowly) he gets
 //                     dizzy, wobbles on the spot ("woah... the room is spinning") and gives up
-//                     → 'dizzy', and his mood goes dizzy
+//                     → 'dizzy', and his mood goes dizzy. (Off while Dizzy is off in Settings → Emotions.)
 //             caught  he's a moment behind, so a quick dash at him gets your cursor onto him: grab him
 //                     and he's caught: "hey!! no fair!" → 'caught' (drag.js does the grabbing as usual)
 //   ends      bored   after COPY_FOR: "ok i'm bored now" → 'bored'
@@ -34,7 +34,7 @@
 // Owns the star via pet.mode = 'copycat'. Decisions (timer, ending, taunts) on ticks; moving every frame.
 import { rand, clamp, petBounds, startJump, cancelJump, isJumping, updateJump } from '../behaviors/motion.js';
 import { lineBag } from '../behaviors/chatter.js';
-import { requestMood } from '../behaviors/mood.js';
+import { requestMood, emotionOn } from '../behaviors/mood.js';
 import { TICK_SECONDS } from '../core/clock.js';
 
 // ---- Tuning ----
@@ -372,9 +372,10 @@ export default {
     moveBy(ctx, vel.x * dt, vel.y * dt, dt);
     if (lookFace) pet.faceOverride = lookFace; // looking around
 
-    // Led round in circles one too many times: dizzy.
+    // Led round in circles one too many times: dizzy. (Dizzy switched off in Settings → Emotions: this
+    // trick is off too, no dizzy line or wobble; he keeps copying until he's bored or caught.)
     countSpin(dt);
-    if (Math.abs(spin) >= DIZZY_TURNS) {
+    if (emotionOn('dizzy') && Math.abs(spin) >= DIZZY_TURNS) {
       cancelJump();
       vel = { x: 0, y: 0 };
       ctx.say(LINES.dizzy(), 2600);
