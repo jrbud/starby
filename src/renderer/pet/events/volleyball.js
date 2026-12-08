@@ -30,6 +30,7 @@ import { requestMood } from '../behaviors/mood.js';
 import { burstStarbits } from '../behaviors/starbits.js';
 import { readyToPlay, markPlayed, createReady } from './games.js';
 import { createEffects } from '../effects.js';
+import { createScoreCard } from './scoreCard.js';
 import { sfx } from '../../shared/sfx.js';
 
 // ---- Tuning ----
@@ -50,9 +51,12 @@ const HOP_AIR = 0.26; // ...and seconds in the air
 const HOP_LEAD = 0.08 + HOP_AIR / 2; // crouch + half the air: the ball arrives at the top of his hop
 // Arcs get FASTER: horizontal speed starts at SPEED and gains SPEEDUP per hit of yours, up to MAX_SPEED.
 const SPEED = 520; // px/s
-const SPEEDUP = 1.07;
-const MAX_SPEED = 1700; // px/s
-const MIN_FLIGHT = 0.5; // seconds: short hops across still take this long
+const SPEEDUP = 1.05;
+const MAX_SPEED = 1200; // px/s
+const MIN_FLIGHT = 0.7; // seconds: short hops across still take this long
+// FLOATY: the ball never falls faster than this "gravity" (px/s²). A high arc takes longer instead
+// of plunging, so it hangs in the air like a beach ball. (Its gravity is 8h/T², see along().)
+const MAX_GRAVITY = 1800;
 // ...and FLATTER: how high each arc goes above its ends (px), shrinking per hit, never below MIN_ARC.
 const ARC = 300;
 const ARC_SHRINK = 9;
@@ -67,6 +71,9 @@ const LOB_HIGH = [0.55, 0.9]; // share of the room between his hit and the top o
 const LOB_TIME = 1.35; // lobs take this much longer in the air
 const DRIVE_HIGH = [25, 70]; // px above the line from his hit to the ground
 const DRIVE_TIME = 0.85;
+// Every shot of his leaves at least this steeply upward (sendToYou), so none come in flat.
+const MIN_LAUNCH_DEG = 45;
+const MIN_LAUNCH_SLOPE = Math.tan((MIN_LAUNCH_DEG * Math.PI) / 180); // rise per px across (1 at 45°)
 const ROLL_FOR = 1.3; // seconds the missed ball bounces and rolls before the game ends
 const HITS_PER_STARBIT = 3; // your hits per starbit he bursts out at the end...
 const MAX_REWARD = 8; // ...up to this many
@@ -79,6 +86,7 @@ const LINES = {
   missedServe: lineBag(['aw, you missed my serve!', 'whoops! it got past you', 'too quick? one more!']),
   missed: lineBag(['whoops! it landed on your side', 'aw, so close!', 'it got you! good game']),
   missedLong: lineBag(['wow, what a rally! good game', "that was so long! you're good at this", 'phew! great rally!']),
+  newBest: (n) => [`new high score! ${n}!!`, `${n}! that's your best ever!`, `whoa, new record: ${n}!`][Math.floor(Math.random() * 3)],
   foul: lineBag(['hey! no grabbing me mid-game!', "you can't carry me! game over"]),
   dizzy: lineBag(['too dizzy for volleyball...', '@_@ game over...']),
 };
@@ -120,7 +128,7 @@ const roomAbove = (ctx, y) => y - (areaOf(ctx).top + ballR(ctx.pet) + 8);
 function arc(ctx, x0, y0, x1, y1, h, to, timeK = 1) {
   // Keep the top of the arc on screen: (the peak is about h above the higher end)
   h = clamp(h, 20, Math.max(20, roomAbove(ctx, Math.min(y0, y1))));
-  const T = Math.max(MIN_FLIGHT, (Math.abs(x1 - x0) / arcSpeed()) * timeK);
+  const T = Math.max(MIN_FLIGHT, (Math.abs(x1 - x0) / arcSpeed()) * timeK, Math.sqrt((8 * h) / MAX_GRAVITY));
   flight = { x0, y0, x1, y1, h, T, t: 0, to };
   hopped = false;
 }
@@ -159,12 +167,29 @@ function sendToYou(ctx) {
   for (let i = 0; i < 6 && lastLandX !== null && Math.abs(x1 - lastLandX) < Math.abs(span) * LAND_APART; i++) {
     x1 = yourEdge + span * rand(...LAND_AREA);
   }
-  lastLandX = x1;
   const kind = pickKind();
   const y1 = a.bottom - r;
-  if (kind === 'lob') arc(ctx, ball.x, ball.y, x1, y1, roomAbove(ctx, ball.y) * rand(...LOB_HIGH), 'you', LOB_TIME);
-  else if (kind === 'drive') arc(ctx, ball.x, ball.y, x1, y1, rand(...DRIVE_HIGH), 'you', DRIVE_TIME);
-  else arc(ctx, ball.x, ball.y, x1, y1, arcHeight() + rand(-40, 80), 'you');
+  let h;
+  if (kind === 'lob') h = roomAbove(ctx, ball.y) * rand(...LOB_HIGH);
+  else if (kind === 'drive') h = rand(...DRIVE_HIGH);
+  else h = arcHeight() + rand(-40, 80);
+  // FAIRNESS: every shot of his leaves at least MIN_LAUNCH_DEG upward (never a flat line drive you
+  // can't react to). On the arc (see along()) the launch is vx = dx/T, vy = (dy - 4h)/T, so the
+  // angle above horizontal is ≥ θ when 4h - dy ≥ tan θ · |dx|, i.e. h ≥ (tan θ · |dx| + dy) / 4.
+  const steep = (dx) => (MIN_LAUNCH_SLOPE * Math.abs(dx) + (y1 - ball.y)) / 4;
+  h = Math.max(h, steep(x1 - ball.x));
+  const timeK = kind === 'lob' ? LOB_TIME : kind === 'drive' ? DRIVE_TIME : 1;
+  arc(ctx, ball.x, ball.y, x1, y1, h, 'you', timeK);
+  // Not enough room above for that arc (arc() keeps the peak on screen)? Land it closer instead,
+  // still on your half, so the angle holds.
+  if (flight.h < steep(x1 - ball.x)) {
+    const maxDx = Math.max(0, (4 * flight.h - (y1 - ball.y)) / MIN_LAUNCH_SLOPE);
+    const nearest = netX(a) - Math.sign(span) * r * 2; // just over the net, on your side
+    const want = ball.x + Math.sign(x1 - ball.x) * maxDx;
+    x1 = Math.sign(span) > 0 ? Math.min(nearest, Math.max(x1, want)) : Math.max(nearest, Math.min(x1, want));
+    arc(ctx, ball.x, ball.y, x1, y1, flight.h, 'you', timeK);
+  }
+  lastLandX = x1;
   ctx.log('volley-shot', { kind, x: Math.round(x1) });
 }
 
@@ -198,7 +223,7 @@ function burst(ctx) {
   ball.y = Math.min(ball.y, areaOf(ctx).bottom - r * 1.7);
   fx.play('dust', { x: ball.x, y: ball.y, size: r * 3.4, rotate: rand(0, 360), life: 0.65, every: 0.1, grow: 0.3, front: true });
   sparkles(ctx, 7, r * 1.3, r * 2.6);
-  sfx.play('explode', { volume: 0.35 });
+  sfx.play('game-hit', { volume: 0.35 }); // Settings → Sounds → Games
   showBall(false);
   ctx.log('volley-ball-burst', {});
 }
@@ -260,6 +285,9 @@ function showBall(show) {
   if (el) el.style.display = show ? 'block' : 'none';
 }
 
+// ---- Score card: your hits this rally + your best ever (./scoreCard.js, shared with pong) ----
+const card = createScoreCard('volleyball');
+
 function finish(result) {
   const end = endGame;
   endGame = null;
@@ -297,6 +325,7 @@ export default {
     standX = homeX;
     buildBall(ctx);
     showBall(false);
+    card.start(ctx);
     ball = { x: 0, y: 0, vx: 0, vy: 0, spin: 0 };
     pet.mode = 'volley'; // behaviors stand down
     cancelJump();
@@ -350,7 +379,8 @@ export default {
 
     // ---- landed on your side: let it roll a moment, then it's over ----
     if (phase === 'landed' && rollLeft <= 0) {
-      const line = hits === 0 ? LINES.missedServe() : hits >= 10 ? LINES.missedLong() : LINES.missed();
+      const line = card.isNewBest() ? LINES.newBest(hits)
+        : hits === 0 ? LINES.missedServe() : hits >= 10 ? LINES.missedLong() : LINES.missed();
       ctx.say(line, 2600);
       const reward = Math.min(MAX_REWARD, Math.floor(hits / HITS_PER_STARBIT));
       if (reward > 0) burstStarbits(ctx, reward);
@@ -435,6 +465,7 @@ export default {
       if (touching && onYourSide(a, ball.x - side * r)) { // (any of it over the net counts)
         hits++;
         ctx.log('volley-hit', { hits });
+        card.set(hits);
         if (hits % CHEER_EVERY === 0) chat(ctx, LINES.cheer(), 1200, { gap: 1 });
         else if (hits % 2 === 1) chat(ctx, LINES.hit(), 800, { gap: 1.5 });
         sendToHim(ctx);
@@ -465,6 +496,7 @@ export default {
     if (pet.mode === 'volley') pet.mode = 'idle'; // hand him back (grabbed → stays 'drag')
     const played = phase === 'play' || phase === 'landed'; // got past "GO!"
     if (played) markPlayed(ctx); // shared rest between games (./games.js)
+    card.end(ctx, played); // saves the score → high score; the card slides away a moment later
     if (pet.mood === 'happy' || pet.mood === 'playful') requestMood(ctx, 'playful', 'volleyball over');
   },
 };

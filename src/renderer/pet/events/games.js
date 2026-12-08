@@ -67,11 +67,15 @@ export const GAMES = [
 let gamesOff = new Set();
 let invitesOn = true;
 let gamesOn = true;
+// "Rest Between Games" (settingsStore.gameRest): off = no rest after a game, so no "i'm tired".
+// Its own switch, not part of Starby → Emotions → Asleep (being tired isn't a mood).
+let restOn = true;
 const isOn = (v) => v === undefined || Number(v) !== 0; // missing = on (older settings files)
 function applyGameSettings(s) {
   gamesOff = new Set(Array.isArray(s?.gamesOff) ? s.gamesOff : []);
   invitesOn = isOn(s?.gameInvites);
   gamesOn = isOn(s?.gamesEnabled);
+  restOn = isOn(s?.gameRest);
 }
 if (typeof window !== 'undefined' && window.sprite) {
   window.sprite.getSettings?.().then(applyGameSettings).catch(() => {});
@@ -180,6 +184,7 @@ function rollGamesTimer(ctx) {
 
 /** Seconds of rest he still needs after the last game (0 = ready to play). */
 export function restLeft(ctx) {
+  if (!restOn) return 0; // Settings → Games → "Rest Between Games" off
   if (ctx.clock.seconds < noRestUntil) return 0; // rest turned off for a while (Developer menu)
   return Math.max(0, lastPlayedEndAt + GAME_REST - ctx.clock.seconds);
 }

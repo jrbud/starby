@@ -73,6 +73,16 @@ const anyOn = (names) => () => names.some((name) => gameEnabled(name));
 const TIRED = ["i'm still a little tired...", 'phew... still catching my breath', 'still a bit sleepy from that last game...'];
 const restOr = (fresh) => (ctx) => pick(restLeft(ctx) > 0 ? TIRED : fresh);
 
+// "Wanna play a game?": rested → the game menu; still resting after a game → he says he's tired
+// right away (node gamesTired, which then closes), instead of only after you've picked a game.
+// Two answers with opposite `show`s, so only one is ever on screen (still one box).
+const tired = (ctx) => restLeft(ctx) > 0;
+const anyGameOn = anyOn([...ACTION_GAMES, ...CHILL_GAMES]);
+const playGame = (label = 'Wanna play a game?') => [
+  { label, next: 'games', show: (ctx) => anyGameOn() && !tired(ctx) },
+  { label, next: 'gamesTired', show: (ctx) => anyGameOn() && tired(ctx) },
+];
+
 // The end of a chat branch: answers that close the chat (no Back). `goodbye` (optional) = a line he
 // says as the boxes go back in, on the second answer ("Talk to you later!" -> "byeee!").
 function end(first, second = 'Talk to you later!', goodbye = null) {
@@ -145,7 +155,7 @@ export const TREE = {
       { label: "What's wrong?", next: 'sad', show: lonely },
       { label: "Let's chat!", next: 'chat', show: (ctx) => !lonely(ctx) },
       { label: 'Wanna shop?', action: 'shop', say: 'ooh, shopping!' },
-      { label: 'Wanna play a game?', next: 'games', show: anyOn([...ACTION_GAMES, ...CHILL_GAMES]) },
+      ...playGame(),
       { label: 'It\'s time to focus', action: 'focus', show: (ctx) => !focusing(ctx) },
       { label: "Okay, I'm done focusing!", action: 'unfocus', show: focusing }, // (focusing opens 'focus' instead)
       { label: 'Never mind', action: 'close' },
@@ -188,7 +198,7 @@ export const TREE = {
     options: [
       { label: "I'm here now!", next: 'sadHere' },
       { label: 'Want to talk about it?', next: 'sadTalk' },
-      { label: 'Wanna play a game?', next: 'games', show: anyOn([...ACTION_GAMES, ...CHILL_GAMES]) }, // a game cheers him up too
+      ...playGame(), // a game cheers him up too
       { label: 'Sorry, I have to go', action: 'close', say: 'oh... okay. bye...' },
     ],
   },
@@ -983,6 +993,11 @@ export const TREE = {
       { label: 'Chill games', next: 'gamesChill', show: anyOn(CHILL_GAMES) },
       { label: 'Back', next: 'start' },
     ],
+  },
+
+  // Asked to play while he's still resting after a game: he says so, and the chat closes.
+  gamesTired: {
+    line: TIRED,
   },
 
   gamesAction: {

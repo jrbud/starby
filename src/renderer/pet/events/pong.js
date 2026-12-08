@@ -1,16 +1,17 @@
-// PONG — a high-priority event. Starby is the ball.
+// PONG — a high-priority event. Starby is the ball. VERTICAL: the paddles are along the top and
+// bottom of the screen and he flies up and down between them.
 //
-//   setup   he glides to the middle of the usable screen; a paddle appears on each side:
-//           LEFT = yours (follows your mouse up and down), RIGHT = the AI
+//   setup   he glides to the middle of the usable screen; a paddle appears at each end:
+//           BOTTOM = yours (follows your mouse left and right), TOP = the other paddle
 //   ready   "pong? i'll be the ball!", then "3...", "2...", "1...", "GO!" (./games.js)
-//   play    he's served toward you. He bounces off the top and bottom edges and off the
+//   play    he's served down toward you. He bounces off the left and right edges and off the
 //           paddles: where he hits a paddle sets the bounce angle (classic pong), and every
 //           hit speeds him up a little. He spins while flying and squashes on each hit.
-//           The AI predicts where he'll arrive but misjudges more as he gets faster, and it has
-//           a top speed, so long rallies give you a chance.
-//   end     ONE POINT WINS:
-//             he gets past the AI paddle → you win ('user-won'): he bursts out WIN_REWARD starbits
-//             he gets past your paddle  → you lose ('ai-won'): he takes back any starbits on screen
+//           ENDLESS: the other paddle never misses, so the rally goes on until YOU miss. Your
+//           score is how many times you hit him back (score card top middle, ./scoreCard.js;
+//           your best is kept in Settings → Stats).
+//   end     he gets past your paddle → 'missed': he bursts out 1 starbit per HITS_PER_STARBIT of
+//           your hits (up to MAX_REWARD), and cheers if it's a new high score.
 //           grabbing him mid-game is a foul ('foul'); made dizzy etc. → ends quietly
 //
 // Started when Starby asks you to play and picks pong (./invite.js, Yes), from the "Play a game?"
@@ -20,54 +21,69 @@
 // Owns the star via pet.mode = 'pong' (behaviors stand down for modes they don't know).
 // Decisions (AI aim, scoring, ending) run on ticks; motion runs every frame.
 //
-// ART: each paddle is the team's hand-drawn stroke (menuIcons/line.png) stood upright, in the app's
-// yellow with the app's dark purple outline (see LINE_ART). Only YOUR paddle gets a "YOU" label
-// (Sour Gummy in yellow on the team's button-hover.png); it fades out YOU_LABEL_FOR seconds after
-// "GO!" (the other paddle is obviously the AI's, so it has no label).
+// ART: each paddle is the team's light button (menuIcons/button-white-light.png) as a border-image,
+// so its hand-drawn grey edge stays the same thickness at any paddle size. Only YOUR paddle gets a
+// "YOU" label (Sour Gummy in yellow on the team's button-hover.png), just above it; it fades out
+// YOU_LABEL_FOR seconds after "GO!" (the other paddle is obviously the other side's, so no label).
 import { rand, clamp, approach, startJump, cancelJump, updateJump } from '../behaviors/motion.js';
 import { chat, lineBag } from '../behaviors/chatter.js';
 import { requestMood } from '../behaviors/mood.js';
-import { burstStarbits, reclaimStarbits } from '../behaviors/starbits.js';
-import { TICK_SECONDS } from '../core/clock.js';
+import { burstStarbits } from '../behaviors/starbits.js';
 import { readyToPlay, markPlayed, createReady } from './games.js';
+import { createScoreCard } from './scoreCard.js';
 
 // ---- Tuning ----
-const PADDLE_W = 14; // px
-const PADDLE_H = 130; // px
-const PADDLE_INSET = 40; // px from the usable area's left/right edge
+const PADDLE_LEN = 170; // px: how wide a paddle is (along the top / bottom)
+const PADDLE_THICK = 34; // px: how tall
+const BOTTOM_INSET = 40; // px from the bottom of the usable area (the taskbar) to YOUR paddle
+const TOP_INSET = 92; // px from the top to the other paddle (room for the score card above it)
 const PADDLE_FOLLOW = 25; // how snappily your paddle follows the mouse (higher = tighter)
 const BALL_R = 26; // px: collision radius of the star (a bit smaller than his 64px box)
-const HIT_GRACE = 0.6; // paddles count as BALL_R * this taller at each end (forgiving edges)
+const HIT_GRACE = 0.6; // paddles count as BALL_R * this wider at each end (forgiving edges)
 const SETUP_SPEED = 900; // px/s gliding to the middle
-const SERVE_SPEED = 620; // px/s
-const SERVE_ANGLE = [12, 30]; // degrees off horizontal
-const SPEEDUP = 1.09; // speed multiplier per paddle hit
-const MAX_SPEED = 1500; // px/s
-const MAX_BOUNCE = 55; // degrees: hitting the very end of a paddle
-const AI_SPEED = 520; // px/s top speed of the AI paddle (was 430: a bit more challenging)
+// Up and down is a shorter trip than side to side, so the speeds are a bit lower than they were
+// in the old left/right pong (620 / 1100), keeping the time you get to react about the same.
+const SERVE_SPEED = 480; // px/s
+const SERVE_ANGLE = [12, 30]; // degrees off straight down
+// Each paddle hit (yours and Starby's) adds a fixed SPEEDUP, so he gets faster slowly but steadily
+// the whole rally: ~720 px/s at 10 of your hits, ~960 at 20, ~1430 at 40. There's NO cap on
+// purpose, so no rally lasts forever: sooner or later he's too fast for anyone. (Paddle hits
+// check whether he crossed the paddle's face this frame, so he can't skip through it at any speed.)
+const SPEEDUP = 12; // px/s added per paddle hit
+const MAX_BOUNCE = 55; // degrees off straight: hitting the very end of a paddle
+const AI_SPEED = 900; // px/s top speed of the other paddle (at least; see AI_SPEED_PER_BALL)...
+const AI_SPEED_PER_BALL = 1.3; // ...or this × his speed, so it keeps up as the rally gets faster
+// The other paddle moves like a real object, not in straight lines: it's pulled toward its target
+// by a springy force (it speeds up, overshoots a touch and settles), and it never sits still. It
+// sways while it waits, loosely shadows him while he's heading to you, and only steadies its sway
+// in the last AI_SETTLE seconds before he reaches it, so it still lines up for the hit.
+const AI_SPRING = 45; // pull toward its target (higher = snappier)
+const AI_DAMP = 11; // drag on its motion (lower = more overshoot / wobble)
+const AI_SWAY = 70; // px it sways side to side while waiting
+const AI_SHADOW = 0.55; // while he's heading to you, how far it leans toward him from the middle (0-1)
+const AI_SETTLE = 0.35; // seconds before he arrives when the sway has fully steadied
 const YOU_LABEL_FOR = 1.5; // seconds after "GO!" before the "YOU" label fades out
 const YOU_LABEL_FADE = 0.6; // seconds the fade takes
 const LABEL_ART = '../../../assets/menuIcons/button-hover.png'; // team art behind "YOU" (relative to src/renderer/pet/index.html)
-const YELLOW = '#ffe8a3'; // the app's yellow (shop.css --yellow): text, starbit counter, paddles
-const OUTLINE = '#2d2335'; // the app's dark purple outline (the colour of line.png / the buttons' edges)
-// Paddles: the team's hand-drawn stroke (menuIcons/line.png, horizontal), stood upright. Drawn twice
-// from the PNG's shape (CSS masks, the file isn't changed): a back copy in OUTLINE, and a slightly
-// smaller front copy filled YELLOW, so each paddle is yellow with a wobbly purple outline.
-const LINE_ART = '../../../assets/menuIcons/line.png';
-const LINE_PNG = [1853, 164]; // the PNG's size...
-const LINE_BOX = [65, 44, 1783, 121]; // ...and where the stroke sits in it (left, top, right, bottom)
-const LINE_OUTLINE = 3; // px of purple showing around the yellow
-const AI_ERROR_BASE = 28; // px of aiming error per rally hit... (was 40)
-const AI_ERROR_PER_SPEED = 0.07; // ...plus this much per px/s of ball speed (was 0.09)
+const PADDLE_ART = '../../../assets/menuIcons/button-white-light.png'; // team art for the paddles (1500 × 623)
+const PADDLE_ART_EDGE = 90; // px of the PNG's hand-drawn edge (border-image slice)...
+const PADDLE_EDGE = 7; // ...drawn this thick on screen
+const YELLOW = '#ffe8a3'; // the app's yellow (shop.css --yellow): the "YOU" text
+// Endless: the other paddle never misses, so its aim error only varies WHERE on the paddle it hits
+// him (the bounce angle). Kept well under half a paddle, so it still lands on the paddle.
+const AI_ERROR_BASE = 12; // px of aiming error...
+const AI_ERROR_PER_SPEED = 0.03; // ...plus this much per px/s of ball speed
 const SPIN_PER_SPEED = 1 / 120; // rad/s of spin per px/s of speed
-const WIN_REWARD = 7; // starbits he bursts out when you win
+const HITS_PER_STARBIT = 3; // your hits per starbit he bursts out at the end...
+const MAX_REWARD = 8; // ...up to this many (same as volleyball)
 
 const LINES = {
   start: lineBag(["pong? i'll be the ball!", 'ooh, pong! bonk me across!', "boing boing! let's play pong"]),
   hit: lineBag(['boing!', 'bonk!', 'wheee!', 'whoa!', 'ping!']),
   // (Never mention "AI" in what he says: the other side is just "the other paddle".)
-  userWon: lineBag(['you got me past the other paddle! you win ✦', 'woo! point to you! you win', 'nice shot! you win ✦']),
-  aiWon: lineBag(['aw, you missed me! the other paddle wins', 'whoops! point to the other paddle', 'so close! the other paddle gets this one']),
+  missed: lineBag(['aw, you missed me!', 'whoops! got past you', 'so close! one more?']),
+  missedLong: lineBag(['wow, what a rally!', "that went on forever! you're good", 'phew! great rally!']),
+  newBest: (n) => [`new high score! ${n}!!`, `${n}! that's your best ever!`, `whoa, new record: ${n}!`][Math.floor(Math.random() * 3)],
   foul: lineBag(['hey! no grabbing the ball!', "you can't hold the ball! game over"]),
   dizzy: lineBag(['too dizzy to be a ball...', '@_@ game over...']),
 };
@@ -77,61 +93,49 @@ let endGame = null;
 let phase = 'setup'; // 'setup' | 'ready' | 'play'
 let vx = 0;
 let vy = 0;
-let leftY = 0; // paddle centers (y)
-let rightY = 0;
-let aiTargetY = 0;
+let youX = 0; // paddle centers (x)
+let aiX = 0;
+let aiTargetX = 0;
 let aiError = 0;
-let hits = 0;
-let scored = null; // 'user' | 'ai', set in update when he gets past a paddle; acted on at the tick
+let aiV = 0; // the other paddle's velocity (px/s), for its springy motion
+let hits = 0; // paddle hits this rally (both sides): what speeds him up
+let score = 0; // YOUR hits: the score
+const card = createScoreCard('pong');
+let scored = false; // he got past YOUR paddle (set in update, acted on at the tick)
 let spin = 0; // his spin angle as the ball (radians). Kept here and written to pet.rotation every
 // frame, because drag.js resets pet.rotation to 0 each frame while he isn't held.
-let els = null; // { left, right, youLabel }
+let els = null; // { you, ai, youLabel }
 const ready = createReady();
 
 const areaOf = (ctx) => (ctx.area ? ctx.area() : { left: 0, top: 0, right: ctx.stageWidth(), bottom: ctx.groundY() + ctx.pet.size });
 const ballX = (pet) => pet.x + pet.size / 2;
 const ballY = (pet) => pet.y + pet.size / 2;
 const setBall = (pet, x, y) => { pet.x = x - pet.size / 2; pet.y = y - pet.size / 2; };
-const leftFace = (a) => a.left + PADDLE_INSET + PADDLE_W; // the side the ball hits
-const rightFace = (a) => a.right - PADDLE_INSET - PADDLE_W;
-const clampPaddle = (a, y) => clamp(y, a.top + PADDLE_H / 2, a.bottom - PADDLE_H / 2);
+const youFace = (a) => a.bottom - BOTTOM_INSET - PADDLE_THICK; // the top edge of your paddle (the side he hits)
+const aiFace = (a) => a.top + TOP_INSET + PADDLE_THICK; // the bottom edge of the other paddle
+const clampPaddle = (a, x) => clamp(x, a.left + PADDLE_LEN / 2, a.right - PADDLE_LEN / 2);
 
 // ---- Paddles (plain DOM) ----
-// CSS mask that stretches line.png's stroke (LINE_BOX) to exactly fill a w × h box (before rotating).
-function lineMask(w, h) {
-  const sx = w / (LINE_BOX[2] - LINE_BOX[0]);
-  const sy = h / (LINE_BOX[3] - LINE_BOX[1]);
-  return `mask-size: ${(LINE_PNG[0] * sx).toFixed(2)}px ${(LINE_PNG[1] * sy).toFixed(2)}px; `
-    + `mask-position: ${(-LINE_BOX[0] * sx).toFixed(2)}px ${(-LINE_BOX[1] * sy).toFixed(2)}px;`;
-}
-
 function injectStyles() {
   if (document.getElementById('pong-styles')) return;
   const style = document.createElement('style');
   style.id = 'pong-styles';
   style.textContent = `
+    /* The team's light button art, stretched to the paddle with its edge kept PADDLE_EDGE thick. */
     .pong-paddle {
-      position: absolute; left: 0; top: 0; width: ${PADDLE_W}px; height: ${PADDLE_H}px;
-      pointer-events: none; display: none; will-change: transform;
+      position: absolute; left: 0; top: 0; width: ${PADDLE_LEN}px; height: ${PADDLE_THICK}px;
+      box-sizing: border-box; pointer-events: none; display: none; will-change: transform;
+      border: ${PADDLE_EDGE}px solid transparent;
+      border-image: url('${PADDLE_ART}') ${PADDLE_ART_EDGE} fill / ${PADDLE_EDGE}px stretch;
       filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
-    }
-    /* line.png's stroke, stood upright (rotated 90°) and stretched to the paddle; see LINE_ART. */
-    .pong-line {
-      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(90deg);
-      mask-image: url('${LINE_ART}'); mask-repeat: no-repeat;
-    }
-    .pong-line.outline { width: ${PADDLE_H}px; height: ${PADDLE_W}px; background: ${OUTLINE}; ${lineMask(PADDLE_H, PADDLE_W)} }
-    .pong-line.fill {
-      width: ${PADDLE_H - 2 * LINE_OUTLINE}px; height: ${PADDLE_W - 2 * LINE_OUTLINE}px; background: ${YELLOW};
-      ${lineMask(PADDLE_H - 2 * LINE_OUTLINE, PADDLE_W - 2 * LINE_OUTLINE)}
     }
     /* "YOU": Sour Gummy (declared in pet.css) in the app's yellow, on the team's purple button art
        (menuIcons/button-hover.png) as a border-image, so the hand-drawn edge stays the same thickness at
-       any label size (like the dialogue's buttons). The drop-shadow follows the art's wobbly edge. */
+       any label size (like the dialogue's buttons). Sits just above your paddle. */
     .pong-label {
       position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%);
       font-family: 'Sour Gummy', 'Segoe UI', system-ui, sans-serif; font-weight: 800; font-size: 22px; line-height: 1;
-      color: ${YELLOW}; white-space: nowrap; margin-bottom: 10px; letter-spacing: 1px;
+      color: ${YELLOW}; white-space: nowrap; margin-bottom: 14px; letter-spacing: 1px;
       padding: 4px 10px 5px;
       border: 10px solid transparent;
       border-image: url('${LABEL_ART}') 120 fill / 10px stretch;
@@ -147,74 +151,89 @@ function buildPaddles(stage) {
   const make = () => {
     const el = document.createElement('div');
     el.className = 'pong-paddle';
-    for (const part of ['outline', 'fill']) { // purple stroke behind, yellow stroke on top
-      const line = document.createElement('div');
-      line.className = `pong-line ${part}`;
-      el.appendChild(line);
-    }
     stage.appendChild(el);
     return el;
   };
-  const left = make();
+  const you = make();
   const youLabel = document.createElement('div'); // only your paddle is labelled
   youLabel.className = 'pong-label';
   youLabel.textContent = 'YOU';
-  left.appendChild(youLabel);
-  return { left, right: make(), youLabel };
+  you.appendChild(youLabel);
+  return { you, ai: make(), youLabel };
+}
+
+// The other paddle's springy, always-moving motion (see AI_SPRING). Its target is aiTargetX (set
+// in onTick) plus a slow side-to-side sway that fades out just before he reaches it.
+function moveAiPaddle(ctx, a, dt) {
+  const { pet } = ctx;
+  const now = ctx.clock.seconds;
+  const incoming = phase === 'play' && vy < 0;
+  const arriveIn = incoming ? Math.max(0, (ballY(pet) - BALL_R - aiFace(a)) / -vy) : Infinity;
+  const swayK = clamp((arriveIn - AI_SETTLE) / AI_SETTLE, 0, 1); // 1 while far off, 0 for the last AI_SETTLE s
+  const sway = (Math.sin(now * 1.7) + 0.4 * Math.sin(now * 3.1 + 1)) * AI_SWAY * swayK;
+  const target = clampPaddle(a, aiTargetX + sway);
+  const maxV = Math.max(AI_SPEED, Math.hypot(vx, vy) * AI_SPEED_PER_BALL);
+  aiV = clamp(aiV + ((target - aiX) * AI_SPRING - aiV * AI_DAMP) * dt, -maxV, maxV);
+  const next = clampPaddle(a, aiX + aiV * dt);
+  if (next !== aiX + aiV * dt) aiV = 0; // stopped by the screen edge
+  aiX = next;
 }
 
 function drawPaddles(ctx) {
   const a = areaOf(ctx);
-  const lx = a.left + PADDLE_INSET;
-  const rx = rightFace(a);
-  els.left.style.transform = `translate(${Math.round(lx)}px, ${Math.round(leftY - PADDLE_H / 2)}px)`;
-  els.right.style.transform = `translate(${Math.round(rx)}px, ${Math.round(rightY - PADDLE_H / 2)}px)`;
+  els.you.style.transform = `translate(${Math.round(youX - PADDLE_LEN / 2)}px, ${Math.round(youFace(a))}px)`;
+  els.ai.style.transform = `translate(${Math.round(aiX - PADDLE_LEN / 2)}px, ${Math.round(a.top + TOP_INSET)}px)`;
 }
 
 function showPaddles(show) {
   if (!els) return;
-  els.left.style.display = show ? 'block' : 'none';
-  els.right.style.display = show ? 'block' : 'none';
+  els.you.style.display = show ? 'block' : 'none';
+  els.ai.style.display = show ? 'block' : 'none';
 }
 
 // ---- Ball ----
 function serve(ctx) {
   const a = (rand(...SERVE_ANGLE) * Math.PI) / 180 * (Math.random() < 0.5 ? 1 : -1);
-  vx = -Math.cos(a) * SERVE_SPEED; // toward you first
-  vy = Math.sin(a) * SERVE_SPEED;
+  vy = Math.cos(a) * SERVE_SPEED; // down toward you first
+  vx = Math.sin(a) * SERVE_SPEED;
   hits = 0;
+  score = 0;
   aiError = 0;
   ctx.log('pong-serve', {});
 }
 
-// He hit a paddle at height `y`: bounce away, angled by where on the paddle he hit, a bit faster.
-function bounceOff(ctx, side, y, paddleY) {
+// He hit a paddle at `x`: bounce away, angled by where on the paddle he hit, a bit faster.
+function bounceOff(ctx, side, x, paddleX) {
   const { pet } = ctx;
-  const speed = Math.min(MAX_SPEED, Math.hypot(vx, vy) * SPEEDUP);
-  const rel = clamp((y - paddleY) / (PADDLE_H / 2 + BALL_R * HIT_GRACE), -1, 1);
+  const speed = Math.hypot(vx, vy) + SPEEDUP;
+  const rel = clamp((x - paddleX) / (PADDLE_LEN / 2 + BALL_R * HIT_GRACE), -1, 1);
   const angle = (rel * MAX_BOUNCE * Math.PI) / 180;
-  const dir = side === 'left' ? 1 : -1;
-  vx = Math.cos(angle) * speed * dir;
-  vy = Math.sin(angle) * speed;
+  const dir = side === 'you' ? -1 : 1; // off your paddle he goes up; off theirs, down
+  vy = Math.cos(angle) * speed * dir;
+  vx = Math.sin(angle) * speed;
   hits++;
   pet.squash = 0.72; // squish on impact (eased back each frame)
-  if (side === 'left') aiError = rand(-1, 1) * (AI_ERROR_BASE + speed * AI_ERROR_PER_SPEED); // AI misjudges this one
+  if (side === 'you') {
+    score++;
+    card.set(score);
+    aiError = rand(-1, 1) * (AI_ERROR_BASE + speed * AI_ERROR_PER_SPEED); // a little wobble in its aim (it still always gets there, see update)
+  }
   ctx.log('pong-hit', { side, speed: Math.round(speed) });
   if (hits % 3 === 1) chat(ctx, LINES.hit(), 700, { gap: 1.5 });
 }
 
-// Where the ball will cross x = targetX, following bounces off the top/bottom edges.
-function predictY(a, bx, by, targetX) {
-  if (vx <= 0) return null;
-  const t = (targetX - bx) / vx;
-  const lo = a.top + BALL_R;
-  const hi = a.bottom - BALL_R;
+// Where the ball will cross y = targetY on its way UP, following bounces off the left/right edges.
+function predictX(a, bx, by, targetY) {
+  if (vy >= 0) return null;
+  const t = (targetY - by) / vy;
+  const lo = a.left + BALL_R;
+  const hi = a.right - BALL_R;
   const span = hi - lo;
-  if (span <= 0) return by;
-  let y = by + vy * t - lo; // fold the straight path back into [lo, hi]
+  if (span <= 0) return bx;
+  let x = bx + vx * t - lo; // fold the straight path back into [lo, hi]
   const period = span * 2;
-  y = ((y % period) + period) % period;
-  return lo + (y > span ? period - y : y);
+  x = ((x % period) + period) % period;
+  return lo + (x > span ? period - x : x);
 }
 
 function finish(result) {
@@ -240,16 +259,19 @@ export default {
     phase = 'setup';
     vx = 0;
     vy = 0;
-    scored = null;
+    scored = false;
     spin = 0;
     const a = areaOf(ctx);
-    leftY = clampPaddle(a, (a.top + a.bottom) / 2);
-    rightY = leftY;
-    aiTargetY = rightY;
+    youX = clampPaddle(a, (a.left + a.right) / 2);
+    aiX = youX;
+    aiTargetX = aiX;
+    aiV = 0;
     els = els || buildPaddles(ctx.stage);
     els.youLabel.style.opacity = '1'; // shown again for each new game
     drawPaddles(ctx);
     showPaddles(true);
+    score = 0;
+    card.start(ctx);
     pet.mode = 'pong'; // behaviors stand down
     cancelJump();
     requestMood(ctx, 'playful', 'pong');
@@ -304,22 +326,21 @@ export default {
 
     // ---- play ----
     if (scored) {
-      // ONE POINT WINS.
-      if (scored === 'user') {
-        ctx.say(LINES.userWon(), 2500);
-        burstStarbits(ctx, WIN_REWARD);
-        finish('user-won');
-      } else {
-        ctx.say(LINES.aiWon(), 2500);
-        reclaimStarbits(ctx);
-        finish('ai-won');
-      }
+      // He got past you: the rally's over (the other paddle never misses).
+      const line = card.isNewBest() ? LINES.newBest(score) : score >= 10 ? LINES.missedLong() : LINES.missed();
+      ctx.say(line, 2600);
+      const reward = Math.min(MAX_REWARD, Math.floor(score / HITS_PER_STARBIT));
+      if (reward > 0) burstStarbits(ctx, reward);
+      ctx.log('pong-over', { score, reward });
+      finish('missed');
       return;
     }
 
-    // AI: aim at where he'll arrive (plus its misjudgement), or drift back to the middle.
-    const predicted = predictY(a, ballX(pet), ballY(pet), rightFace(a) - BALL_R);
-    aiTargetY = predicted !== null ? predicted + aiError : (a.top + a.bottom) / 2;
+    // The other paddle: aim at where he'll arrive (plus a little wobble), or, while he's heading to
+    // you, lean loosely toward him from the middle (it sways on top of this; see update).
+    const predicted = predictX(a, ballX(pet), ballY(pet), aiFace(a) + BALL_R);
+    const mid = (a.left + a.right) / 2;
+    aiTargetX = predicted !== null ? predicted + aiError : mid + (ballX(pet) - mid) * AI_SHADOW;
   },
 
   update(ctx, dt) {
@@ -327,10 +348,9 @@ export default {
     if (pet.mode !== 'pong' || !els) return;
     const a = areaOf(ctx);
 
-    // Paddles: yours follows the mouse; the AI's chases its target at a capped speed.
-    if (cursor.y > -1000) leftY = clampPaddle(a, approach(leftY, cursor.y, dt, PADDLE_FOLLOW));
-    const step = AI_SPEED * dt;
-    rightY = clampPaddle(a, rightY + clamp(aiTargetY - rightY, -step, step));
+    // Paddles: yours follows the mouse left/right; the other chases its target at a capped speed.
+    if (cursor.x > -1000) youX = clampPaddle(a, approach(youX, cursor.x, dt, PADDLE_FOLLOW));
+    moveAiPaddle(ctx, a, dt);
     drawPaddles(ctx);
 
     updateJump(pet, dt);
@@ -355,43 +375,45 @@ export default {
     let bx = px + vx * dt;
     let by = py + vy * dt;
 
-    // Top / bottom edges of the usable area.
-    if (by - BALL_R < a.top) { by = a.top + BALL_R; vy = Math.abs(vy); }
-    if (by + BALL_R > a.bottom) { by = a.bottom - BALL_R; vy = -Math.abs(vy); }
+    // Left / right edges of the usable area.
+    if (bx - BALL_R < a.left) { bx = a.left + BALL_R; vx = Math.abs(vx); }
+    if (bx + BALL_R > a.right) { bx = a.right - BALL_R; vx = -Math.abs(vx); }
 
     // Paddles: check whether he crossed a paddle's face this frame (no tunnelling at speed).
-    const reach = PADDLE_H / 2 + BALL_R * HIT_GRACE;
-    const lf = leftFace(a);
-    if (vx < 0 && px - BALL_R >= lf && bx - BALL_R <= lf) {
-      const t = (px - BALL_R - lf) / ((px - bx) || 1);
-      const yAt = py + (by - py) * t;
-      if (Math.abs(yAt - leftY) <= reach) {
-        bx = lf + BALL_R;
-        bounceOff(ctx, 'left', yAt, leftY);
+    const reach = PADDLE_LEN / 2 + BALL_R * HIT_GRACE;
+    const yf = youFace(a);
+    if (vy > 0 && py + BALL_R <= yf && by + BALL_R >= yf) {
+      const t = (yf - (py + BALL_R)) / ((by - py) || 1);
+      const xAt = px + (bx - px) * t;
+      if (Math.abs(xAt - youX) <= reach) {
+        by = yf - BALL_R;
+        bounceOff(ctx, 'you', xAt, youX);
       }
     }
-    const rf = rightFace(a);
-    if (vx > 0 && px + BALL_R <= rf && bx + BALL_R >= rf) {
-      const t = (rf - (px + BALL_R)) / ((bx - px) || 1);
-      const yAt = py + (by - py) * t;
-      if (Math.abs(yAt - rightY) <= reach) {
-        bx = rf - BALL_R;
-        bounceOff(ctx, 'right', yAt, rightY);
-      }
+    const af = aiFace(a);
+    if (vy < 0 && py - BALL_R >= af && by - BALL_R <= af) {
+      const t = (py - BALL_R - af) / ((py - by) || 1);
+      const xAt = px + (bx - px) * t;
+      // ENDLESS: the other paddle never misses. If its capped speed left it short, it lunges the
+      // last bit (snaps to just reach him) so he always bounces back to you.
+      if (Math.abs(xAt - aiX) > reach) aiX = clampPaddle(a, xAt + Math.sign(aiX - xAt) * PADDLE_LEN * 0.3);
+      by = af + BALL_R;
+      bounceOff(ctx, 'ai', xAt, aiX);
     }
 
-    // Past a paddle? He bonks into the screen edge behind it and the point is scored.
-    if (bx - BALL_R <= a.left) { bx = a.left + BALL_R; scored = 'ai'; }
-    if (bx + BALL_R >= a.right) { bx = a.right - BALL_R; scored = 'user'; }
+    // Past YOUR paddle? He bonks into the bottom of the screen: you missed, the rally's over.
+    if (by + BALL_R >= a.bottom) { by = a.bottom - BALL_R; scored = true; }
+    // (Never past the other paddle, but just in case: bounce back off the top.)
+    if (by - BALL_R <= a.top) { by = a.top + BALL_R; vy = Math.abs(vy); }
     if (scored) {
       vx = 0;
       vy = 0;
       pet.squash = 0.7;
-      ctx.log('pong-point', { to: scored, hits });
+      ctx.log('pong-point', { to: 'ai', hits });
     }
 
     setBall(pet, bx, by);
-    pet.facing = vx >= 0 ? 1 : -1;
+    if (Math.abs(vx) > 1) pet.facing = vx >= 0 ? 1 : -1;
     spin += Math.hypot(vx, vy) * SPIN_PER_SPEED * dt * (vx >= 0 ? 1 : -1); // spinning ball
     pet.rotation = spin;
     pet.bob = 0;
@@ -404,6 +426,7 @@ export default {
     if (pet.mode === 'pong') pet.mode = 'idle'; // hand him back (grabbed → stays 'drag')
     const played = phase === 'play'; // got past "GO!"
     if (played) markPlayed(ctx); // shared rest between games (./games.js)
+    card.end(ctx, played); // saves the score → high score; the card slides away a moment later
     if (pet.mood === 'happy' || pet.mood === 'playful') requestMood(ctx, 'playful', 'pong over');
   },
 };

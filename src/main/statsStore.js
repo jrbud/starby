@@ -33,7 +33,7 @@ const defaults = () => ({
   bestWinStreak: 0, // the longest winStreak ever
   firstMet: null, // ISO date of the first launch with stats (set once)
   lastDay: null, // local YYYY-MM-DD of the last day counted in daysVisited
-  games: {}, // per game: { [name]: { played, won } }
+  games: {}, // per game: { [name]: { played, won, best } } (best = high score, games that report one)
 });
 
 let stats = null;
@@ -55,7 +55,7 @@ function load() {
     if (typeof saved.firstMet === 'string') stats.firstMet = saved.firstMet;
     if (typeof saved.lastDay === 'string') stats.lastDay = saved.lastDay;
     for (const [name, g] of Object.entries(saved.games || {})) {
-      if (GAME_NAME.test(name)) stats.games[name] = { played: count(g?.played), won: count(g?.won) };
+      if (GAME_NAME.test(name)) stats.games[name] = { played: count(g?.played), won: count(g?.won), best: count(g?.best) };
     }
   } catch {
     // missing or corrupt file → start from zero
@@ -114,7 +114,7 @@ function add(patch) {
 function game(name, outcome) {
   get();
   if (typeof name !== 'string' || !GAME_NAME.test(name)) return stats;
-  const g = (stats.games[name] ||= { played: 0, won: 0 });
+  const g = (stats.games[name] ||= { played: 0, won: 0, best: 0 });
   if (outcome === 'start') {
     g.played += 1;
     stats.gamesPlayed += 1;
@@ -131,6 +131,17 @@ function game(name, outcome) {
   return changed();
 }
 
+/** A game's score (e.g. volleyball: your hits in a rally): keeps the highest ever as games[name].best. */
+function score(name, points) {
+  get();
+  if (typeof name !== 'string' || !GAME_NAME.test(name)) return stats;
+  const n = Math.min(MAX_STEP, count(points));
+  const g = (stats.games[name] ||= { played: 0, won: 0, best: 0 });
+  if (n <= (g.best || 0)) return stats;
+  g.best = n;
+  return changed();
+}
+
 /** Time spent together: the pet window reports every minute or so. Also rolls the day over. */
 function time(seconds) {
   get();
@@ -139,4 +150,4 @@ function time(seconds) {
   return changed();
 }
 
-module.exports = { get, add, game, time };
+module.exports = { get, add, game, score, time };

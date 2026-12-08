@@ -12,6 +12,7 @@
 //                 'event-end' with a result in PLAYER_WINS → won (win streak +1),
 //                 in PLAYER_LOSSES → lost (win streak back to 0). Anything else (interrupted,
 //                 stopped from the menu...) leaves the streak alone.
+//   high scores   'game-score' { game, score } (volleyball / pong, events/scoreCard.js) → games[game].best
 //   time together reported every TIME_EVERY seconds while the app is open.
 //
 // Read-only: it never changes what Starby does. Nothing here touches the game files.
@@ -25,27 +26,23 @@ const TIME_EVERY = 60; // seconds between "time together" reports (up to this mu
 // Add new games here when they're added to GAMES.
 const PLAYER_WINS = {
   tag: ['user-won'], // tagged him in time
-  pong: ['user-won'],
   'hide-seek': ['found'],
   catch: ['caught'],
   'starby-says': ['won'],
   'hoop-shot': ['scored'],
-  maze: ['escaped'],
   shuffle: ['right'], // found the right asteroid
-  memory: ['won'],
   constellation: ['right'], // guessed the constellation
 };
 const PLAYER_LOSSES = {
   tag: ['star-won', 'foul'],
-  pong: ['ai-won', 'foul'],
+  pong: ['missed', 'foul'], // (endless: only you can miss, like volleyball; the score is its high score)
   'hide-seek': ['star-won'],
   catch: ['out', 'cheater'],
   'starby-says': ['lost'],
   'hoop-shot': ['time'],
-  maze: ['zapped-out', 'time'],
   volleyball: ['missed', 'foul'], // (only you can miss: it never ends in a win, the starbits are the prize)
   shuffle: ['wrong', 'slow'],
-  memory: ['lost-set-*'],
+  memory: ['wrong', 'slow'], // (endless: it always ends with a miss; the score is its high score)
   constellation: ['wrong', 'timeout'],
 };
 const matches = (list, result) =>
@@ -84,6 +81,9 @@ export default {
         case 'event-start':
           if (d.name === 'dance') add({ dances: 1 });
           else if (GAME_NAMES.has(d.name)) api.recordGame(d.name, 'start');
+          break;
+        case 'game-score': // a game's final score (volleyball: your hits) → its high score
+          if (GAME_NAMES.has(d.game)) api.recordScore?.(d.game, d.score);
           break;
         case 'event-end':
           if (!GAME_NAMES.has(d.name)) break;

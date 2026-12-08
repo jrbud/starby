@@ -47,6 +47,7 @@ function registerIpc() {
   ipcMain.handle('stats:get', () => statsStore.get());
   ipcMain.handle('stats:add', (_e, patch) => statsStore.add(patch)); // e.g. { throws: 1 }
   ipcMain.handle('stats:game', (_e, name, outcome) => statsStore.game(name, outcome)); // 'start' | 'won' | 'lost'
+  ipcMain.handle('stats:score', (_e, name, points) => statsStore.score(name, points)); // high score (games[name].best)
   ipcMain.handle('stats:time', (_e, seconds) => statsStore.time(seconds));
 
   // ---- Shop ----

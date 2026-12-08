@@ -24,6 +24,12 @@
 //   damage           pet/events/alienAttack.js gotHit(): an alien's bullet hits him (he bursts)
 //   alarm            renderer/timer/timer.js: the study timer reached 00:00. LOOPS (sfx.loop) until
 //                    you press Stop / rewind or close the timer window
+//   GAME SOUNDS (Settings → Sounds → "Games"): the same clips as above under their own names, so
+//   games get their own volume slider:
+//   game-pick        pet/events/memory.js: you click a starbit (the collect-starbit clips)
+//   game-hit         pong hits (pet/behaviors/fx.js, 'pong-hit') and pet/events/volleyball.js
+//                    hits (explode.mp3)
+//   game-sling       pet/events/hoopShot.js: you let go of the slingshot (sling.mp3)
 //
 // SOUND names (add a new file to assets/sounds/ and list it here):
 const SOUNDS = {
@@ -37,6 +43,10 @@ const SOUNDS = {
   sling: ['sling'],
   alarm: ['alarm'],
   damage: ['damage'],
+  // Games (same files as above; see GAME SOUNDS): their own names put them in the Games category.
+  'game-pick': ['collect-starbit-1', 'collect-starbit-2', 'collect-starbit-3'],
+  'game-hit': ['explode'],
+  'game-sling': ['sling'],
 };
 
 // Per-sound loudness (1 = as recorded), applied on top of the Settings volume. Tweak here to
@@ -56,6 +66,10 @@ const GAIN = {
 // Sounds that always share another sound's loudness: change chat above and prompt follows.
 GAIN.prompt = GAIN.chat; // his questions sound as loud as his lines
 GAIN.launch = GAIN.startup; // `startup` above sets the startup sound (launch.mp3)
+// Game sounds start as loud as the clips they reuse (the Games slider then scales them).
+GAIN['game-pick'] = GAIN['collect-starbit'];
+GAIN['game-hit'] = GAIN.explode;
+GAIN['game-sling'] = GAIN.sling;
 
 // Resolved from this file, so it works from any window (pet, shop, settings...).
 const url = (file) => new URL(`../../../assets/sounds/${file}.mp3`, import.meta.url).href;
@@ -80,6 +94,7 @@ export const SOUND_CATEGORIES = [
   { id: 'Voice', label: 'Voice', sounds: ['chat', 'prompt'], sample: 'chat' },
   { id: 'Starbits', label: 'Starbits', sounds: ['collect-starbit'], sample: 'collect-starbit' },
   { id: 'Action', label: 'Tossing', sounds: ['throw', 'sling', 'explode', 'damage'], sample: 'throw' },
+  { id: 'Games', label: 'Games', sounds: ['game-pick', 'game-hit', 'game-sling'], sample: 'game-pick' }, // see GAME SOUNDS
   { id: 'Timer', label: 'Timer', sounds: ['alarm'], sample: 'alarm' }, // the study timer's alarm
 ].map((c) => ({ ...c, volumeKey: `sfx${c.id}Volume`, onKey: `sfx${c.id}On` }));
 const categoryOf = new Map(SOUND_CATEGORIES.flatMap((c) => c.sounds.map((s) => [s, c])));

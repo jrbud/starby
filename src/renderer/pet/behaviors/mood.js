@@ -562,7 +562,7 @@ const SPITTLE_FOR = 1.92; // seconds: the GIF's 12 frames x 80ms, twice
 // Game results where Starby won ('event-end' { name, result }) → spittle laugh.
 const STARBY_WINS = {
   tag: ['star-won'], // you didn't tag him in time
-  pong: ['ai-won'], // he beat you
+  pong: ['missed'], // you missed him (endless pong)
   'hide-seek': ['star-won'], // you didn't find him
   'starby-says': ['lost'], // you fell for it / were too slow
   catch: ['out'], // you missed him too many times
