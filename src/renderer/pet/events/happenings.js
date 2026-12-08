@@ -16,6 +16,7 @@
 // Not an event itself: ./index.js runs it as a helper (init / watch hooks).
 // DevTools: starby.happening() (random one now), starby.happening('star-shower'),
 //           starby.nextHappening() → seconds until the next one.
+import { eventEnabled } from './eventSettings.js';
 
 export const HAPPENINGS = [
   { name: 'star-shower', weight: 1 },
@@ -38,14 +39,19 @@ let dueAt = null; // session seconds
 let lastCursor = { x: -9999, y: -9999 };
 let cursorMovedAt = -Infinity;
 
+// Sky events switched off in Settings → Events (any of the four) aren't picked
+// at all, so the others keep their usual pace instead of a turn being lost to one that won't start.
+const offInSettings = (h) => !eventEnabled(h.name);
+
 function pick() {
-  const total = HAPPENINGS.reduce((sum, h) => sum + (h.weight ?? 1), 0);
+  const pool = HAPPENINGS.filter((h) => !offInSettings(h));
+  const total = pool.reduce((sum, h) => sum + (h.weight ?? 1), 0);
   let r = Math.random() * total;
-  for (const h of HAPPENINGS) {
+  for (const h of pool) {
     r -= h.weight ?? 1;
     if (r <= 0) return h;
   }
-  return HAPPENINGS[HAPPENINGS.length - 1];
+  return pool[pool.length - 1];
 }
 
 function scheduleIn(ctx, seconds) {
@@ -64,6 +70,7 @@ function fire(ctx) {
     return;
   }
   const h = pick();
+  if (!h) { scheduleIn(ctx, RETRY); return; } // every sky event is off in Settings → Events
   if (ctx.startEvent(h.name, 'happening')) {
     ctx.log('happening', { name: h.name });
     scheduleIn(ctx, rand(...GAP)); // next one, counted from this one's start

@@ -98,6 +98,46 @@ function showColors(colorsOn) {
   }
 }
 
+// ---- Starby → Emotions: one tile per emotion (checked = on), same tiles as the starbit colors.
+// Saved as the list switched OFF (settingsStore.emotionsOff), so an emotion added later starts on.
+// The pet blocks an off one (pet/behaviors/mood.js; asleep also covers drowsy/yawning, mad also
+// the poke warnings). Images: his yellow (Sunny) art for each emotion.
+const EMOTIONS = [
+  ['dizzy', 'Dizzy', 'dizzy-1'],
+  ['asleep', 'Asleep', 'asleep-1'],
+  ['sad', 'Sad', 'sad-1'],
+  ['mad', 'Mad', 'mad-1'],
+  ['cheer', 'Cheerleader', 'cheer-1'],
+];
+const emotionBoxes = new Map(); // emotion → checkbox
+const emotionGrid = document.getElementById('emotion-toggles');
+for (const [name, title, file] of EMOTIONS) {
+  const label = document.createElement('label');
+  label.className = 'color-option emotion-option';
+  label.title = title;
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.value = name;
+  box.className = 'sr-only';
+  box.checked = true;
+  box.setAttribute('aria-label', title);
+  const img = document.createElement('img');
+  img.src = `../../../assets/sprite/sunny/${file}.png`;
+  img.alt = '';
+  img.draggable = false;
+  label.append(box, img);
+  emotionGrid.append(label);
+  emotionBoxes.set(name, box);
+  box.addEventListener('change', () => {
+    const off = [...emotionBoxes].filter(([, b]) => !b.checked).map(([n]) => n);
+    api.setSettings({ emotionsOff: off });
+  });
+}
+function showEmotions(settings) {
+  const off = new Set(Array.isArray(settings?.emotionsOff) ? settings.emotionsOff : []);
+  for (const [name, box] of emotionBoxes) box.checked = !off.has(name);
+}
+
 // ---- Starbits → Size: slider + live preview ----
 const sizeSlider = document.getElementById('starbit-size');
 const sizeOut = document.getElementById('starbit-size-value');
@@ -135,8 +175,10 @@ const SWITCHES = [
   ['show-welcome', 'showWelcome'], // App → the welcome window at launch
   ['game-invites', 'gameInvites'], // Games → Starby asks you to play
   ['starby-game-invites', 'gameInvites'], // ...the same switch again, in the Starby section (linked)
+  ['game-rest', 'gameRest'], // Games → he needs a break after each game ("i'm tired")
   ['idle-chats', 'idleChats'], // Starby → random lines while he hangs around
   ['games-on', 'gamesEnabled'], // Games → the section's own box (all games on/off)
+  ['events-on', 'eventsEnabled'], // Events → the section's own box (all events on/off)
 ].map(([id, key]) => ({ box: document.getElementById(id), key }));
 
 // Several boxes can share one setting (gameInvites is in Starby AND Games): ticking one ticks the
@@ -347,6 +389,8 @@ function show(settings) {
   showStarbySize(settings.starbySize);
   showUiScales(settings);
   showGameToggles(settings);
+  showEventToggles(settings);
+  showEmotions(settings);
   slider.value = settings.flingPower;
   valueOut.textContent = settings.flingPower;
   if (pendingColorSaves === 0) showColors(settings.starbitColors);
@@ -420,7 +464,23 @@ const date = (iso) => {
   return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
 };
 // [title, rows: [label, key, format]]
+// Shown in this order, then Per game (built below).
 const STAT_GROUPS = [
+  ['Together', [
+    ['Friends since', 'firstMet', date],
+    ['Days visited', 'daysVisited', num],
+    ['Time together', 'secondsTogether', duration],
+  ]],
+  ['Starby', [ // things you do to him + how he reacts
+    ['Throws', 'throws', num],
+    ['Slingshots', 'slingshots', num],
+    ['Wall hits', 'wallHits', num],
+    ['Pokes', 'pokes', num],
+    ['Times dizzy', 'timesDizzy', num],
+    ['Times mad', 'timesMad', num],
+    ['Naps', 'naps', num],
+    ['Dances', 'dances', num],
+  ]],
   ['Starbits', [
     ['Collected', 'starbitsCollected', num],
     ['Spent', 'starbitsSpent', num],
@@ -431,57 +491,53 @@ const STAT_GROUPS = [
     ['Won', 'gamesWon', num],
     ['Best win streak', 'bestWinStreak', num],
   ]],
-  ['Playing with Starby', [
-    ['Throws', 'throws', num],
-    ['Slingshots', 'slingshots', num],
-    ['Wall hits', 'wallHits', num],
-    ['Pokes', 'pokes', num],
-    ['Times dizzy', 'timesDizzy', num],
-    ['Times mad', 'timesMad', num],
-    ['Naps', 'naps', num],
-    ['Dances', 'dances', num],
-  ]],
-  ['Together', [
-    ['Friends since', 'firstMet', date],
-    ['Days visited', 'daysVisited', num],
-    ['Time together', 'secondsTogether', duration],
-  ]],
 ];
 // Game names as players know them (events/games.js labels; that file isn't loaded in this window).
 const GAME_LABELS = {
   tag: 'Tag', pong: 'Pong', 'hide-seek': 'Hide & Seek', catch: 'Catch', 'starby-says': 'Starby Says',
   'hoop-shot': 'Hoop Shot', shuffle: 'Asteroid Shuffle', memory: 'Memory', constellation: 'Star Quiz', volleyball: 'Volleyball',
 };
-const gameLabel = (name) => GAME_LABELS[name] || name.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+// Things he does on his own, unprompted (Settings → Events; pet/events/eventSettings.js).
+const EVENT_LABELS = {
+  copycat: 'Copycat', secret: 'Secret', friend: 'New Friend', 'star-shower': 'Star Shower', 'shooting-star': 'Shooting Stars',
+  'black-hole': 'Black Hole', asteroids: 'Block The Asteroids', 'alien-attack': 'Alien Invasion',
+};
+const gameLabel = (name) => GAME_LABELS[name] || EVENT_LABELS[name] || name.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
-// ---- Games → one on/off box per game (checked = on). Saved as the list switched OFF
-// (settingsStore.gamesOff), so a game added later starts out on. The pet hides an off game from
-// his menu, his invites and the tray (pet/events/games.js, main/tray.js).
-// A new game needs adding to GAME_LABELS above to get a box here.
-const gameToggleBoxes = new Map(); // name → checkbox
-const gameTogglesEl = document.getElementById('game-toggles');
-for (const name of Object.keys(GAME_LABELS)) {
-  const label = document.createElement('label');
-  label.className = 'switch-row';
-  const span = document.createElement('span');
-  span.className = 'switch-name';
-  span.textContent = GAME_LABELS[name];
-  const box = document.createElement('input');
-  box.type = 'checkbox';
-  box.className = 'art-check';
-  box.checked = true;
-  label.append(span, box);
-  gameTogglesEl.append(label);
-  gameToggleBoxes.set(name, box);
-  box.addEventListener('change', () => {
-    const off = [...gameToggleBoxes].filter(([, b]) => !b.checked).map(([n]) => n);
-    api.setSettings({ gamesOff: off });
-  });
+// ---- One on/off box per game / event (checked = on). Saved as the list switched OFF
+// (settingsStore.gamesOff / eventsOff), so one added later starts out on.
+//   Games  → the pet hides an off game from his menu, his invites and the tray
+//            (pet/events/games.js, main/tray.js). A new game needs adding to GAME_LABELS.
+//   Events → an off event never starts (pet/events/eventSettings.js). A new one needs adding to
+//            EVENT_LABELS here and TOGGLEABLE_EVENTS there.
+function buildToggleList(containerId, labels, settingKey) {
+  const boxes = new Map(); // name → checkbox
+  const el = document.getElementById(containerId);
+  for (const name of Object.keys(labels)) {
+    const label = document.createElement('label');
+    label.className = 'switch-row';
+    const span = document.createElement('span');
+    span.className = 'switch-name';
+    span.textContent = labels[name];
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.className = 'art-check';
+    box.checked = true;
+    label.append(span, box);
+    el.append(label);
+    boxes.set(name, box);
+    box.addEventListener('change', () => {
+      const off = [...boxes].filter(([, b]) => !b.checked).map(([n]) => n);
+      api.setSettings({ [settingKey]: off });
+    });
+  }
+  return (settings) => {
+    const off = new Set(Array.isArray(settings?.[settingKey]) ? settings[settingKey] : []);
+    for (const [name, box] of boxes) box.checked = !off.has(name);
+  };
 }
-function showGameToggles(settings) {
-  const off = new Set(Array.isArray(settings?.gamesOff) ? settings.gamesOff : []);
-  for (const [name, box] of gameToggleBoxes) box.checked = !off.has(name);
-}
+const showGameToggles = buildToggleList('game-toggles', GAME_LABELS, 'gamesOff');
+const showEventToggles = buildToggleList('event-toggles', EVENT_LABELS, 'eventsOff');
 
 const statsGroupsEl = document.getElementById('stats-groups');
 const statOutputs = new Map(); // key → [output, format]
@@ -513,24 +569,18 @@ for (const [title, rows] of STAT_GROUPS) {
   const section = statsGroup(title);
   for (const [label, key, format] of rows) statOutputs.set(key, [statRow(section, label), format]);
 }
-const perGameEl = statsGroup('Per game'); // rows filled in by showStats (only games you've played)
-// "W/L" at the right end of the "Per game" heading, over the numbers.
-{
-  const heading = perGameEl.querySelector('.stats-subtitle');
-  heading.classList.add('with-key');
-  const key = document.createElement('span');
-  key.className = 'stats-key';
-  key.textContent = 'W/L';
-  heading.append(key);
-}
+// Rows filled in by showStats (only games you've played): "played 6 · won 4", or "played 9 · best 23"
+// for score games. The words label the numbers, so the heading needs no key.
+const perGameEl = statsGroup('Per game');
+perGameEl.classList.add('per-game'); // (settings.css: the numbers never break across lines)
 
 function showStats(stats) {
   if (!stats) return;
   for (const [key, [out, format]] of statOutputs) out.textContent = format(stats[key]);
-  // Per game: wins/losses, e.g. "3/4", most played first. statsStore keeps played + won per game,
-  // so losses = played - won (a game you didn't win, including ones quit midway, counts as a loss).
+  // Per game, most played first: times played + times won (or the high score, SCORE_GAMES).
   perGameEl.querySelectorAll('.label-row, .stats-empty').forEach((el) => el.remove());
-  const games = Object.entries(stats.games || {}).filter(([, g]) => g.played > 0)
+  // Only current games (GAME_LABELS): old saves can still hold games that were taken out (the maze).
+  const games = Object.entries(stats.games || {}).filter(([name, g]) => g.played > 0 && name in GAME_LABELS)
     .sort((a, b) => b[1].played - a[1].played);
   if (!games.length) {
     const p = document.createElement('p');
@@ -538,8 +588,54 @@ function showStats(stats) {
     p.textContent = 'no games yet!';
     perGameEl.append(p);
   }
-  for (const [name, g] of games) statRow(perGameEl, gameLabel(name), `${num(g.won)}/${num(Math.max(0, g.played - g.won))}`);
+  // Two columns, lined up across rows (settings.css .per-game): "played N" and "won N" / "best N".
+  const col = (word, n) => {
+    const c = document.createElement('span');
+    c.className = 'pg-col';
+    const w = document.createElement('span');
+    w.className = 'pg-word';
+    w.textContent = word;
+    const v = document.createElement('span');
+    v.className = 'pg-num';
+    v.textContent = num(n);
+    c.append(w, v);
+    return c;
+  };
+  for (const [name, g] of games) {
+    const out = statRow(perGameEl, gameLabel(name), '');
+    const score = SCORE_GAMES.has(name);
+    out.append(col('played', g.played), col(score ? 'best' : 'won', score ? g.best || 0 : g.won));
+  }
+  sizePerGameColumns();
 }
+
+// Each number column is as wide as its widest number, but at least a typical 3 digits ("888"),
+// so the columns line up without leaving room for a 4th digit. Measured, because the font's
+// digits aren't all one width ("0" is much wider than "1"). Re-run when the Font size changes.
+function sizePerGameColumns() {
+  const rows = [...perGameEl.querySelectorAll('.label-row output')];
+  if (!rows.length) return;
+  const probe = document.createElement('span');
+  probe.className = 'pg-num';
+  probe.style.cssText = 'position:absolute;visibility:hidden;width:auto';
+  probe.textContent = '888';
+  rows[0].append(probe);
+  // offsetWidth, not getBoundingClientRect: it's in the page's own px, before menuZoom.js's zoom,
+  // which is what style.width uses too.
+  const minW = probe.offsetWidth;
+  probe.remove();
+  for (const i of [0, 1]) {
+    const nums = rows.map((r) => r.children[i]?.querySelector('.pg-num')).filter(Boolean);
+    nums.forEach((n) => { n.style.width = 'auto'; });
+    const w = Math.max(minW, ...nums.map((n) => n.offsetWidth)) + 1; // +1: offsetWidth rounds
+    nums.forEach((n) => { n.style.width = `${w}px`; });
+  }
+}
+window.addEventListener('fontscale', sizePerGameColumns); // (renderer/shared/menuZoom.js)
+document.fonts?.ready.then(sizePerGameColumns);
+// Games you can't win, only score in (volleyball, pong: endless, only you can miss): their Per game
+// row shows the high score (statsStore games[name].best) instead of wins.
+const SCORE_GAMES = new Set(['volleyball', 'pong', 'memory']);
 api.getStats?.().then(showStats);
 api.onStatsChanged?.(showStats);
 

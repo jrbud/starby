@@ -18,7 +18,7 @@ const path = require('path');
 const settingsStore = require('../settingsStore');
 const { bringToFront } = require('./bringToFront');
 // Never above the shop: it ranks higher, like it does over Settings (shopWindow.js).
-const { keepShopAboveSettings, rankBelowShop } = require('./shopWindow');
+const { keepShopAboveSettings, rankBelowShop, setShopYield } = require('./shopWindow');
 const { getPetWindow, reassertOnTop } = require('./petWindow');
 
 const DESIGN_WIDTH = 308; // keep in sync with src/renderer/timer/timer.js and timer.css
@@ -71,6 +71,8 @@ function raise() {
 // alarm is stopped (Stop / rewind / closing the window), then the shop ranks above it again.
 // (renderer/timer/timer.js → 'timer:ended' / 'timer:alarm-off' → ipc.js.)
 let ringing = false;
+// The shop keeps itself in front of every window (shopWindow.js), except this one while it rings.
+setShopYield(() => (ringing && timerWindow && !timerWindow.isDestroyed() ? timerWindow : null));
 function timerAlarmOn() {
   ringing = true;
   const win = timerWindow;
@@ -78,7 +80,10 @@ function timerAlarmOn() {
   if (win.isMinimized()) win.restore();
   if (!win.isVisible()) win.show();
   bringToFront(win, { stayOnTop: true }); // in front of every window (bringToFront.js), shop included
-  win.moveTop();
+  // The shop sits at the 'screen-saver' level (shopWindow.js liftShop): off-then-on at that level
+  // puts the ringing timer above it (the floating level alone can't get above the shop).
+  win.setAlwaysOnTop(false);
+  win.setAlwaysOnTop(true, 'screen-saver');
   const pet = getPetWindow();
   if (pet && !pet.isDestroyed()) pet.moveTop(); // ...but Starby stays on top of it
   reassertOnTop();

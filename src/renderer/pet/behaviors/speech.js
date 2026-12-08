@@ -6,7 +6,7 @@
 // Lines come from shuffle bags, so the same line never shows twice in a row.
 // Moods without their own pool use the happy lines.
 import { chat, lineBag, lineBags } from './chatter.js';
-import { POKES_TO_MAD, recentPokes, strikePose } from './mood.js';
+import { POKES_TO_MAD, recentPokes, strikePose, emotionOn } from './mood.js';
 
 const IDLE_LINES = [
   '*twinkle*',
@@ -93,7 +93,8 @@ function clickLine(ctx) {
   const { pet } = ctx;
   if (pet.mood === 'happy' || pet.mood === 'playful') {
     const pokes = recentPokes(ctx); // includes this click (not ones made during a game like Starby Says)
-    if (pokes >= 2 && pokes < POKES_TO_MAD) {
+    // (Mad switched off in Settings → Emotions: no warnings either, since pokes can't make him mad.)
+    if (emotionOn('mad') && pokes >= 2 && pokes < POKES_TO_MAD) {
       const tier = Math.min(POKE_WARNINGS.length - 1, Math.floor(((pokes - 2) * POKE_WARNINGS.length) / Math.max(1, POKES_TO_MAD - 2)));
       if (pokes === POKES_TO_MAD - 1) strikePose(ctx, 'grumpy', 1.2); // grumpy look: next poke = mad
       return POKE_WARNINGS[tier]();

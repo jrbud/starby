@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('sprite', {
   onStatsChanged: (cb) => subscribe('stats:changed', cb),
   addStats: (patch) => ipcRenderer.invoke('stats:add', patch), // e.g. { throws: 1 }
   recordGame: (name, outcome) => ipcRenderer.invoke('stats:game', name, outcome), // 'start' | 'won' | 'lost'
+  recordScore: (name, points) => ipcRenderer.invoke('stats:score', name, points), // a game's score → its high score
   addTimeTogether: (seconds) => ipcRenderer.invoke('stats:time', seconds),
 
   // Shop

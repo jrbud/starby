@@ -50,6 +50,9 @@
 // and 'focus' while he's in focus mode.
 // To write the chat: fill in the 'chat' node and add your own nodes, linking them with `next`.
 import { GAMES, restLeft, gameEnabled } from '../events/games.js';
+import { emotionOn } from '../behaviors/mood.js';
+// Settings → Emotions: the nap answers only show while Asleep is on.
+const canNap = () => emotionOn('asleep');
 
 const focusing = (ctx) => ctx.activeEvent() === 'focus';
 // Lonely-sad (behaviors/mood.js: bored and sad instead of sleepy). Unlocks the "What's wrong?" talk.
@@ -69,6 +72,16 @@ const anyOn = (names) => () => names.some((name) => gameEnabled(name));
 // While he needs a rest after a game he just says he's tired (no countdown shown), else `fresh`.
 const TIRED = ["i'm still a little tired...", 'phew... still catching my breath', 'still a bit sleepy from that last game...'];
 const restOr = (fresh) => (ctx) => pick(restLeft(ctx) > 0 ? TIRED : fresh);
+
+// "Wanna play a game?": rested → the game menu; still resting after a game → he says he's tired
+// right away (node gamesTired, which then closes), instead of only after you've picked a game.
+// Two answers with opposite `show`s, so only one is ever on screen (still one box).
+const tired = (ctx) => restLeft(ctx) > 0;
+const anyGameOn = anyOn([...ACTION_GAMES, ...CHILL_GAMES]);
+const playGame = (label = 'Wanna play a game?') => [
+  { label, next: 'games', show: (ctx) => anyGameOn() && !tired(ctx) },
+  { label, next: 'gamesTired', show: (ctx) => anyGameOn() && tired(ctx) },
+];
 
 // The end of a chat branch: answers that close the chat (no Back). `goodbye` (optional) = a line he
 // says as the boxes go back in, on the second answer ("Talk to you later!" -> "byeee!").
@@ -142,7 +155,7 @@ export const TREE = {
       { label: "What's wrong?", next: 'sad', show: lonely },
       { label: "Let's chat!", next: 'chat', show: (ctx) => !lonely(ctx) },
       { label: 'Wanna shop?', action: 'shop', say: 'ooh, shopping!' },
-      { label: 'Wanna play a game?', next: 'games', show: anyOn([...ACTION_GAMES, ...CHILL_GAMES]) },
+      ...playGame(),
       { label: 'It\'s time to focus', action: 'focus', show: (ctx) => !focusing(ctx) },
       { label: "Okay, I'm done focusing!", action: 'unfocus', show: focusing }, // (focusing opens 'focus' instead)
       { label: 'Never mind', action: 'close' },
@@ -185,7 +198,7 @@ export const TREE = {
     options: [
       { label: "I'm here now!", next: 'sadHere' },
       { label: 'Want to talk about it?', next: 'sadTalk' },
-      { label: 'Wanna play a game?', next: 'games', show: anyOn([...ACTION_GAMES, ...CHILL_GAMES]) }, // a game cheers him up too
+      ...playGame(), // a game cheers him up too
       { label: 'Sorry, I have to go', action: 'close', say: 'oh... okay. bye...' },
     ],
   },
@@ -713,7 +726,7 @@ export const TREE = {
     options: [
       { label: 'Then what were you doing earlier?', next: 'chatSleepEarlier' },
       { label: 'Do you dream?', next: 'chatSleepDream' },
-      { label: 'Wanna take a nap?', action: 'starby:getSleepy' }, // "yeah... *yawn*" and off to his nap spot
+      { label: 'Wanna take a nap?', action: 'starby:getSleepy', show: canNap }, // "yeah... *yawn*" and off to his nap spot
       { label: 'Back', next: 'chat' },
     ],
   },
@@ -982,6 +995,11 @@ export const TREE = {
     ],
   },
 
+  // Asked to play while he's still resting after a game: he says so, and the chat closes.
+  gamesTired: {
+    line: TIRED,
+  },
+
   gamesAction: {
     line: restOr(["let's go! pick one!", 'ooh, which one?']),
     options: [...gameOptions(ACTION_GAMES), { label: 'Back', next: 'games' }],
@@ -995,7 +1013,7 @@ export const TREE = {
   settings: {
     line: ['settings stuff? sure!', 'what do you want to change?'],
     options: [
-      { label: 'Feeling sleepy?', action: 'starby:getSleepy' }, // "yeah... *yawn*" → sleepy walk to the taskbar
+      { label: 'Feeling sleepy?', action: 'starby:getSleepy', show: canNap }, // "yeah... *yawn*" → sleepy walk to the taskbar
       { label: 'Open settings', action: 'settings' },
       { label: 'bye starby!', next: 'quit' },
       { label: 'Back', next: 'start' },

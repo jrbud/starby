@@ -6,7 +6,7 @@
   "main": "src/main/main.js",
   "scripts": {
     "start": "node scripts/start.js",
-    "dist": "electron-builder --win portable --x64",
+    "dist": "electron-builder --win nsis --x64",
     "pack": "electron-builder --win dir --x64"
   },
   "build": {
@@ -22,6 +22,7 @@
     "files": [
       "src/**/*",
       "assets/**/*",
+      "!assets/poster/**",
       "package.json"
     ],
     "asar": true,
@@ -29,10 +30,13 @@
       "node_modules/get-windows/**/*.node"
     ],
     "npmRebuild": false,
+    "electronLanguages": [
+      "en-US"
+    ],
     "win": {
       "target": [
         {
-          "target": "portable",
+          "target": "nsis",
           "arch": [
             "x64"
           ]
@@ -41,9 +45,16 @@
       "icon": "assets/icon/winkICON.png",
       "executableName": "starby"
     },
-    "portable": {
-      "artifactName": "starby.exe",
-      "requestExecutionLevel": "user"
+    "nsis": {
+      "artifactName": "Starby-Setup.exe",
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Starby",
+      "uninstallDisplayName": "Starby",
+      "deleteAppDataOnUninstall": false
     }
   },
   "devDependencies": {

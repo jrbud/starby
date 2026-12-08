@@ -281,7 +281,7 @@ function hookMouse(ctx) {
     const d = lastStretch - 1;
     wobble = { x: d >= 0 ? d : d / (1 + d), v: 0 };
     phase = 'flight';
-    sfx.play('sling'); // you let go of the slingshot
+    sfx.play('game-sling'); // you let go of the slingshot (Settings → Sounds → Games)
     ctx.log('hoop-shot', { speed: Math.round(Math.hypot(vel.x, vel.y)) });
   });
 }
