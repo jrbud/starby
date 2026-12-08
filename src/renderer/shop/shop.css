@@ -222,6 +222,9 @@ body.menu-window .price {
   /* The scrollbar shows only when the boxes don't fit. The gutter keeps its 6px either way, so
      the boxes don't shift sideways when it appears. */
   overflow-y: auto;
+  /* Never a sideways scrollbar: at big UI + Font sizes something can stick out a few px past the
+     column (overflow-y: auto alone turns sideways scrolling on too), so the extra is clipped. */
+  overflow-x: hidden;
   scrollbar-gutter: stable;
   margin-right: 10px;
   padding: 26px 8px 16px 6px; /* + the grids' 2px right padding = 10px, matching the left side */

@@ -52,6 +52,15 @@
       <input id="user-name" type="text" maxlength="20" placeholder="friend" autocomplete="off" spellcheck="false" />
     </section>
 
+    <!-- Which emotions he can have (settingsStore.emotionsOff; pet/behaviors/mood.js). One tile per
+         emotion with his yellow (Sunny) face for it, same tiles as Starbits → Color (built by settings.js). -->
+    <section class="setting">
+      <div class="label-row">
+        <span class="label" id="emotion-toggles-label">Emotions</span>
+      </div>
+      <div id="emotion-toggles" class="color-grid" role="group" aria-labelledby="emotion-toggles-label"></div>
+    </section>
+
     <section class="setting">
       <div class="label-row">
         <label for="starby-size">Size</label>

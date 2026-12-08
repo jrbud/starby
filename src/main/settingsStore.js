@@ -15,6 +15,9 @@ const DEFAULTS = {
   trailLength: 100, // Settings → Starby → "Trail length" %: how long shop trails last (pet/behaviors/trail.js, ribbon.js)
   trailSize: 100, // Settings → Starby → "Trail size" %: how big shop trails are
   idleChats: 1, // Settings → Starby → "Idle chats": random lines while he hangs around (renderer/pet/behaviors/speech.js)
+  // Settings → Starby → "Emotions": emotions switched OFF ('dizzy', 'asleep', 'sad', 'mad', 'cheer');
+  // an off one never triggers (renderer/pet/behaviors/mood.js). Saved as the OFF list, so all start on.
+  emotionsOff: [],
   // Settings → UI (sliders, 75–150 %; 100 = as designed):
   menuScale: 100, // shop/settings windows (windows/menuScale.js) + the right-click/event menus' answer boxes
   chatScale: 100, // speech + thought bubbles (incl. his line in the right-click menu)
@@ -156,7 +159,7 @@ function onChange(fn) {
 function reset() {
   // Restore default keeps your name: it's who you are, not a preference.
   const { userName, ...rest } = DEFAULTS;
-  return set({ ...rest, starbitColors: [...DEFAULTS.starbitColors], gamesOff: [] });
+  return set({ ...rest, starbitColors: [...DEFAULTS.starbitColors], gamesOff: [], emotionsOff: [] });
 }
 
 module.exports = { get, set, reset, onChange, DEFAULTS };

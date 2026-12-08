@@ -302,6 +302,15 @@ input.art-check:checked:focus-visible {
   object-fit: contain;
   pointer-events: none;
 }
+/* Starby → Emotions: tiles about 20% bigger than the starbit colors (60px columns instead of 50px). */
+#emotion-toggles {
+  grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+}
+/* His sprite frames have room around the art, so they're drawn bigger in the tile. */
+.emotion-option img {
+  width: 80%;
+  height: 80%;
+}
 
 /* Stats: small groups (Starbits, Games, Together...), one row per number, tighter than the sliders. */
 .stats-groups {
