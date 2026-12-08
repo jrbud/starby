@@ -70,30 +70,38 @@ function keepPetAbove() {
   reassertOnTop();
 }
 
-// The shop ranks above Settings: when Settings is raised (focused, shown, dragged...), the shop
-// goes back on top of it, and Starby stays on top of both. Called from settingsWindow.js.
-// Doesn't take focus, so you can still type in Settings.
+// The shop ranks above Settings (and the timer / checklist, rankBelowShop): when one of them is
+// raised (focused, shown, dragged...), the shop goes back on top of it, and Starby stays on top of
+// both. Doesn't take focus, so you can still type in Settings. `settingsWin` is the window that was
+// raised (kept for the callers; the shop simply goes back in front of everything).
 //
-// FLICKER: this runs on every 'move' step while Settings is dragged, so it must never take Starby
-// off the top, even for an instant:
-//   - moveAbove(settings) slots the shop JUST above Settings. (moveTop() would put it above
-//     Starby too until he was raised again: a visible flash every step.)
-//   - `full: false` (while dragging): no off-then-on re-assert of the pet window; that briefly
-//     drops him out of always-on-top, which is the flicker. The full re-assert waits for 'moved'.
+// WINDOWS QUIRK (why not moveAbove): shopWindow.moveAbove(settings) put the shop BEHIND Settings
+// and left it stuck there: after it, nothing raised the shop again (moveTop, focus, always-on-top
+// off-then-on all did nothing) until Settings itself was lowered. That's why the shop stopped
+// staying in front once another window had come forward. So the shop is lifted the same way
+// Starby is: always-on-top off-then-on (re-applies the z-order, never takes focus), at Starby's
+// 'screen-saver' level. At the default ('floating') level Windows wouldn't put it back above the
+// window you'd just focused (tested: nothing happened); 'screen-saver' does. Starby is raised
+// again right after, so he's still on top of the shop.
+//
+// FLICKER: this runs on every 'move' step while a window is dragged, so Starby is put straight back
+// on top with moveTop() (cheap, no gap); `full: false` (while dragging) skips the off-then-on
+// re-assert of the pet window, which briefly drops him out of always-on-top (the flicker). The full
+// re-assert waits for 'moved'.
+// eslint-disable-next-line no-unused-vars
 function keepShopAboveSettings(settingsWin, { full = true } = {}) {
   if (!shopWindow || shopWindow.isDestroyed() || shopWindow.isMinimized() || !shopWindow.isVisible()) return;
-  if (settingsWin && !settingsWin.isDestroyed()) {
-    try {
-      shopWindow.moveAbove(settingsWin.getMediaSourceId());
-    } catch {
-      shopWindow.moveTop(); // (moveAbove can't find the window: fall back)
-    }
-  } else {
-    shopWindow.moveTop();
-  }
+  liftShop();
   const pet = getPetWindow();
   if (pet && !pet.isDestroyed()) pet.moveTop();
   if (full) reassertOnTop();
+  keepYieldAbove();
+}
+
+// Off-then-on: the shop to the front of the always-on-top windows, without taking focus.
+function liftShop() {
+  shopWindow.setAlwaysOnTop(false);
+  shopWindow.setAlwaysOnTop(true, 'screen-saver');
 }
 
 /**
@@ -115,7 +123,50 @@ function rankBelowShop(win, { unless = () => false } = {}) {
 
 function raiseShop() {
   bringToFront(shopWindow, { stayOnTop: true });
+  liftShop(); // at the shop's level (see keepShopAboveSettings)
   keepPetAbove();
+  keepYieldAbove();
+}
+
+// THE SHOP STAYS IN FRONT OF EVERY WINDOW (only Starby and a ringing timer go above it).
+// WINDOWS QUIRK: being always-on-top isn't enough on its own. Other apps' always-on-top windows,
+// and our own (Settings, timer, checklist are always-on-top too), go above it whenever they're
+// raised, and Windows can push an always-on-top window down under normal windows and leave it
+// there (the same thing petWindow.js re-asserts Starby against). Once that happened the shop stayed
+// buried. So the shop re-asserts itself the same way Starby does: off-then-on, which re-applies
+// the z-order WITHOUT taking focus (you keep typing in whatever you clicked), whenever it loses
+// focus (another window just came forward) and every SHOP_ON_TOP_MS while it's on screen.
+// Then Starby goes back on top of it, and a ringing timer above it (setShopYield).
+const SHOP_ON_TOP_MS = 1000;
+let onTopTimer = null;
+// Returns the window allowed above the shop right now (the study timer while its alarm rings,
+// timerWindow.js), or null. Set by timerWindow.js (it can't be required from here: circular).
+let yieldTo = () => null;
+function setShopYield(fn) {
+  yieldTo = typeof fn === 'function' ? fn : () => null;
+}
+
+function keepYieldAbove() {
+  const win = yieldTo();
+  if (!win || win.isDestroyed() || win.isMinimized() || !win.isVisible()) return;
+  win.setAlwaysOnTop(false); // off-then-on: on top of the shop, without taking focus (same level, see liftShop)
+  win.setAlwaysOnTop(true, 'screen-saver');
+  keepPetAbove();
+}
+
+function reassertShop() {
+  if (!shopWindow || shopWindow.isDestroyed() || shopWindow.isMinimized() || !shopWindow.isVisible()) return;
+  liftShop();
+  keepPetAbove();
+  keepYieldAbove();
+}
+
+function startOnTopTimer() {
+  if (!onTopTimer) onTopTimer = setInterval(reassertShop, SHOP_ON_TOP_MS);
+}
+function stopOnTopTimer() {
+  clearInterval(onTopTimer);
+  onTopTimer = null;
 }
 
 // SPACE PARALLAX: the space behind the shop art drifts with the mouse anywhere on the monitor
@@ -191,7 +242,14 @@ function openShopWindow() {
   shopWindow.once('ready-to-show', raiseShop);
   shopWindow.loadFile(path.join(__dirname, '..', '..', 'renderer', 'shop', 'index.html'));
   shopWindow.webContents.on('did-finish-load', () => { lastCursor = ''; startCursorPoll(); });
-  shopWindow.on('focus', keepPetAbove); // clicking the shop raises it: keep Starby above it
+  shopWindow.on('focus', () => { keepPetAbove(); keepYieldAbove(); }); // clicking the shop raises it: keep Starby (and a ringing timer) above it
+  // Another window came forward: put the shop back in front (right away, and once more after that
+  // window has finished raising itself). See reassertShop.
+  shopWindow.on('blur', () => {
+    reassertShop();
+    setTimeout(reassertShop, 250);
+  });
+  startOnTopTimer();
   shopWindow.on('move', parkPet);
   shopWindow.on('restore', returnPet);
   shopWindow.on('show', returnPet);
@@ -199,6 +257,7 @@ function openShopWindow() {
   shopWindow.on('hide', releasePet);
   shopWindow.on('closed', () => {
     stopCursorPoll();
+    stopOnTopTimer();
     shopWindow = null;
     displayRect = null;
     preview = null;
@@ -241,4 +300,4 @@ function setPreviewColor(id) {
 const minimizeShop = () => shopWindow?.minimize();
 const closeShop = () => shopWindow?.close();
 
-module.exports = { openShopWindow, keepShopAboveSettings, rankBelowShop, setDisplayRect, petSay, setPreview, setPreviewColor, minimizeShop, closeShop };
+module.exports = { openShopWindow, keepShopAboveSettings, rankBelowShop, setShopYield, setDisplayRect, petSay, setPreview, setPreviewColor, minimizeShop, closeShop };
