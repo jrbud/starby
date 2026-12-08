@@ -50,6 +50,9 @@
 // and 'focus' while he's in focus mode.
 // To write the chat: fill in the 'chat' node and add your own nodes, linking them with `next`.
 import { GAMES, restLeft, gameEnabled } from '../events/games.js';
+import { emotionOn } from '../behaviors/mood.js';
+// Settings → Emotions: the nap answers only show while Asleep is on.
+const canNap = () => emotionOn('asleep');
 
 const focusing = (ctx) => ctx.activeEvent() === 'focus';
 // Lonely-sad (behaviors/mood.js: bored and sad instead of sleepy). Unlocks the "What's wrong?" talk.
@@ -713,7 +716,7 @@ export const TREE = {
     options: [
       { label: 'Then what were you doing earlier?', next: 'chatSleepEarlier' },
       { label: 'Do you dream?', next: 'chatSleepDream' },
-      { label: 'Wanna take a nap?', action: 'starby:getSleepy' }, // "yeah... *yawn*" and off to his nap spot
+      { label: 'Wanna take a nap?', action: 'starby:getSleepy', show: canNap }, // "yeah... *yawn*" and off to his nap spot
       { label: 'Back', next: 'chat' },
     ],
   },
@@ -995,7 +998,7 @@ export const TREE = {
   settings: {
     line: ['settings stuff? sure!', 'what do you want to change?'],
     options: [
-      { label: 'Feeling sleepy?', action: 'starby:getSleepy' }, // "yeah... *yawn*" → sleepy walk to the taskbar
+      { label: 'Feeling sleepy?', action: 'starby:getSleepy', show: canNap }, // "yeah... *yawn*" → sleepy walk to the taskbar
       { label: 'Open settings', action: 'settings' },
       { label: 'bye starby!', next: 'quit' },
       { label: 'Back', next: 'start' },

@@ -42,6 +42,15 @@
 //   A SLINGSHOT (slingshot.js logs 'slingshot' { speed }) counts as a throw everywhere above:
 //   it wakes him, makes him playful, and counts toward the 3 throws that make him dizzy.
 //
+// SETTINGS → STARBY → EMOTIONS (settingsStore.emotionsOff): an emotion switched off never triggers.
+//   dizzy   no dizzy (spins, throws, cursor circles, events asking for it)
+//   asleep  no drowsy/yawning AND no sleeping: when bored he just stays happy (or gets lonely, if sad is on)
+//   sad     no sulk, no lonely
+//   mad     no anger from pokes (and no poke warnings, speech.js), swats or throwing/spinning him while dizzy
+//   cheer   no cheerleading (cheerleader.js asks through requestMood)
+// Switching one off while he's in it ends it (back to happy). Blocked in setMood/enter, so every
+// path (events, dialogue, DevTools) respects it. emotionOn(name) for other files.
+//
 // Everything is logged as 'mood' { from, to, reason }. In DevTools: starby.setMood('sleepy').
 import { chat, lineBag } from './chatter.js';
 import { MOODS } from './moods.js';
@@ -153,10 +162,28 @@ function sinkToNapSpot(ctx, dt) {
 
 const inShop = (ctx) => ctx.activeEvent?.() === 'shop';
 
+// ---- Emotions switched off in Settings (see the header) ----
+// pet.mood → the Settings emotion that controls it.
+const MOOD_EMOTION = { dizzy: 'dizzy', yawning: 'asleep', sleepy: 'asleep', sad: 'sad', mad: 'mad', cheering: 'cheer' };
+let emotionsOff = new Set();
+/** Is this Settings emotion ('dizzy', 'asleep', 'sad', 'mad', 'cheer') switched on? */
+export const emotionOn = (name) => !emotionsOff.has(name);
+const moodAllowed = (mood) => !MOOD_EMOTION[mood] || emotionOn(MOOD_EMOTION[mood]);
+
+function applyEmotionSettings(ctx, s) {
+  emotionsOff = new Set(Array.isArray(s?.emotionsOff) ? s.emotionsOff : []);
+  // Switched off while he's in it: that mood ends now.
+  if (!moodAllowed(ctx.pet.mood)) {
+    setMood(ctx, 'happy', 'emotion switched off');
+    lastInteraction = ctx.clock.seconds; // a fresh minute before he can get bored again
+  }
+}
+
 /** Switch mood. Returns false if it's already that mood (or not a real one), or if it's drowsy/asleep while he's in the shop. */
 function setMood(ctx, mood, reason) {
   const { pet } = ctx;
   if (!MOODS[mood] || pet.mood === mood) return false;
+  if (!moodAllowed(mood)) return false; // switched off in Settings → Emotions
   // In the shop (events/shop.js) he never gets drowsy or falls asleep, whatever asks for it
   // (bored, "user away", Feeling sleepy?...).
   if ((mood === 'yawning' || mood === 'sleepy') && inShop(ctx)) return false;
@@ -196,6 +223,7 @@ export function moodStatus(ctx) {
 
 /** Enter a mood and arm its timer. Re-entering mad/playful restarts the timer. */
 function enter(ctx, mood, reason) {
+  if (!moodAllowed(mood)) return false; // switched off in Settings → Emotions
   const from = ctx.pet.mood;
   const changed = setMood(ctx, mood, reason);
   if (mood === 'mad') {
@@ -214,7 +242,10 @@ function enter(ctx, mood, reason) {
     ctx.pet.sadKind = 'lonely';
     chat(ctx, LINES.lonely(), 3000, { wait: 8 });
     // Nobody cheered him up: he gets over it and goes off for a nap.
-    endIn(ctx, LONELY_FOR, () => enter(ctx, 'yawning', 'napped off the lonely'));
+    endIn(ctx, LONELY_FOR, () => {
+      if (moodAllowed('yawning')) enter(ctx, 'yawning', 'napped off the lonely');
+      else if (setMood(ctx, 'happy', 'got over the lonely')) lastInteraction = ctx.clock.seconds; // (asleep switched off)
+    });
   } else if (mood === 'sad') {
     // A sulk (said no to a game) never replaces lonely: that one needs real cheering up.
     if (ctx.pet.sadKind === 'lonely') return false;
@@ -629,6 +660,8 @@ export default {
     lastInteraction = ctx.clock.seconds;
     nextFlourishAt = ctx.clock.seconds + FLOURISH_EVERY[0];
     ctx.events.onEntry((e) => onEntry(ctx, e));
+    ctx.api.getSettings?.().then((s) => applyEmotionSettings(ctx, s)).catch(() => {});
+    ctx.api.onSettingsChanged?.((s) => applyEmotionSettings(ctx, s));
 
     // DevTools: starby.setMood('sleepy'), starby.mood()
     if (typeof window !== 'undefined' && window.starby) {
@@ -656,6 +689,7 @@ export default {
         if (active === 'intro' || active === 'goodbye' || active === 'shop') return 'not now'; // (never asleep in the shop)
         if (active) ctx.stopEvent('feeling sleepy');
         if (pet.mode === 'drag' || pet.mode === 'toss') return 'being held';
+        if (!moodAllowed('yawning')) { ctx.say("nah, i'm wide awake!", 2500); return 'asleep is off'; } // Settings → Emotions
         ctx.say(['yeah... *yawn*', 'yeah... kinda...', 'mmm... yeah... nap time'][Math.floor(Math.random() * 3)], 2500);
         setMood(ctx, 'yawning', 'feeling sleepy (settings)'); // sets pet.goal = his nap spot
         const [lo, hi] = CORNER_WALK_SPEED;
@@ -689,9 +723,13 @@ export default {
 
     const relaxed = pet.mode === 'idle' || pet.mode === 'walk';
     if (pet.mood === 'happy' && relaxed && now - lastInteraction >= (isNight ? YAWN_AFTER_NIGHT : YAWN_AFTER)) {
-      // Bored: usually sleepy, sometimes lonely-sad instead.
-      if (Math.random() < (isNight ? SAD_INSTEAD_CHANCE_NIGHT : SAD_INSTEAD_CHANCE)) enter(ctx, 'sad', 'lonely');
+      // Bored: usually sleepy, sometimes lonely-sad instead. (Settings → Emotions: with asleep off
+      // only the lonely chance is left; with both off he just stays happy. Either way the minute
+      // starts over, so this doesn't re-roll every tick.)
+      const sadChance = isNight ? SAD_INSTEAD_CHANCE_NIGHT : SAD_INSTEAD_CHANCE;
+      if (Math.random() < sadChance) enter(ctx, 'sad', 'lonely');
       else enter(ctx, 'yawning', isNight ? 'bored (night)' : 'bored');
+      if (pet.mood === 'happy') lastInteraction = now;
     }
     if (pet.mood === 'yawning' && pet.goal && pet.mode === 'idle'
       && Math.hypot(pet.x - pet.goal.x, pet.y - pet.goal.y) <= CORNER_REACHED) {

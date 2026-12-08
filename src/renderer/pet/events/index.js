@@ -72,7 +72,7 @@ import secret from './secret.js'; // "psst... wanna hear a secret?" (he leans ri
 import volleyball from './volleyball.js'; // keep a beach ball up with him on the taskbar
 import alienAttack from './alienAttack.js'; // rare (~every 4 h): dodge the aliens' bullets, stuck to the cursor
 import asteroids from './asteroids.js'; // rare sky event: your mouse is his shield against asteroids
-import { gamesMenu } from './games.js';
+import { gamesMenu, gameEnabled } from './games.js';
 import { happenings } from './happenings.js';
 import { dialogue, isDialogueOpen } from '../dialogue/dialogue.js';
 
@@ -113,6 +113,11 @@ const DROWSY_HOLD_REASONS = new Set(['random', 'due', 'timer', 'happening', 'mus
 // there, and an event taking him over would move him out from under the answer boxes. Their timers
 // try again later. Things YOU start, a call / fullscreen app (hush, focus) and the shop still go.
 const MENU_HOLD_REASONS = new Set([...DROWSY_HOLD_REASONS, 'song']);
+// Events with their own box in Settings → Games (switched off there = never start, from anywhere:
+// their own timers, the sky timer, the dev window). Unchecking the Games section's own box turns
+// them off too, like the games. (The games themselves are checked in games.js.)
+const SETTINGS_GATED = new Set(['copycat', 'alien-attack', 'asteroids']);
+
 export const isDrowsy = (pet) => pet.mood === 'yawning' || pet.mood === 'sleepy';
 
 export function createEventRunner(ctx) {
@@ -133,6 +138,7 @@ export function createEventRunner(ctx) {
   function start(name, reason = 'manual') {
     const event = EVENTS.find((e) => e.name === name);
     if (!event) return false;
+    if (SETTINGS_GATED.has(name) && !gameEnabled(name)) return false; // switched off in Settings → Games
     // Drowsy hold: while he's yawning (walking off to nap) or asleep, nothing he'd start on his
     // own goes (invites, the games timer, copycat, sky events, random dances). Things YOU start
     // (dialogue, menus, DevTools) and a new song ('song' wakes him to dance) still work.
